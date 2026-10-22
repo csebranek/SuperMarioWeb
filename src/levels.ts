@@ -34,8 +34,7 @@ const W = WORLD.cols - 1; // rightmost column index
  *     under the flag so the player can land on it.
  */
 export const LEVELS: LevelData[] = [
-  // 1 — tutorial + Bowser test arena (fire flower placed early so you can
-  // grab it on your way to the boss).
+  // 1 — tutorial (fire flower placed early so you can grab it).
   {
     name: '1-1 First Steps',
     groundSpans: [
@@ -58,7 +57,6 @@ export const LEVELS: LevelData[] = [
     goombas: [25, 45, 55, 75],
     koopas: [],
     fireFlowers: [{ col: 15, row: 14 }],
-    wario: { col: 82 },
     flagCol: 95,
     playerStart: { col: 2, row: 14 }
   },
@@ -91,7 +89,7 @@ export const LEVELS: LevelData[] = [
     playerStart: { col: 2, row: 14 }
   },
 
-  // 3 — introduces the Fire Flower and Bowser test fight.
+  // 3 — introduces the Fire Flower.
   {
     name: '1-3 Fire & Fury',
     groundSpans: [{ start: 0, end: W }],
@@ -99,7 +97,7 @@ export const LEVELS: LevelData[] = [
     bricks: [
       // Raised platform for the fire flower.
       { col: 26, row: 11 }, { col: 27, row: 11 }, { col: 28, row: 11 }, { col: 29, row: 11 },
-      // Cover for the Bowser arena entry.
+      // Cover.
       { col: 55, row: 11 }, { col: 56, row: 11 }
     ],
     qBlocks: [
@@ -116,7 +114,6 @@ export const LEVELS: LevelData[] = [
     goombas: [22, 31, 50],
     koopas: [33],
     fireFlowers: [{ col: 28, row: 10 }],
-    bowser: { col: 80 },
     flagCol: 96,
     playerStart: { col: 2, row: 14 }
   },
@@ -180,8 +177,9 @@ export const LEVELS: LevelData[] = [
       { col: 5, row: 13 }, { col: 20, row: 13 }, { col: 40, row: 13 },
       { col: 52, row: 13 }, { col: 65, row: 13 }, { col: 80, row: 13 }
     ],
-    goombas: [10, 28, 50, 80],
+    goombas: [10, 28, 50],
     koopas: [40, 65],
+    wario: { col: 82 },
     flagCol: 95,
     playerStart: { col: 2, row: 14 }
   },
@@ -323,8 +321,9 @@ export const LEVELS: LevelData[] = [
       { col: 67, row: 13 }, { col: 85, row: 13 }
     ],
     goombas: [20, 50, 80],
-    koopas: [8, 18, 36, 48, 58, 75, 88],
-    flagCol: 95,
+    koopas: [8, 18, 36, 48, 58, 75],
+    bowser: { col: 88 },
+    flagCol: 96,
     playerStart: { col: 2, row: 14 }
   },
 

@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TILE, WORLD_WIDTH, WORLD_HEIGHT, ARMOR, BOSS, WARIO, COLORS } from '../constants';
+import { TILE, WORLD_WIDTH, WORLD_HEIGHT, ARMOR, BOSS } from '../constants';
 import { buildTextures } from '../textures';
 import { LEVELS, LevelData } from '../levels';
 import { tileCenter } from '../utils';
@@ -99,8 +99,8 @@ export class PlayScene extends Phaser.Scene {
     if (!this.scene.isActive('UIScene')) this.scene.launch('UIScene');
     this.scene.bringToTop('UIScene');
 
-    // Announce boss approach on level 3 (index 2).
-    if (this.levelIndex === 2) {
+    // Announce boss approach on level 10 (index 9).
+    if (this.levelIndex === 9) {
       this.showToast('BOWSER APPROACHES!', 3200);
     }
     if (this.level.wario) {
@@ -216,7 +216,6 @@ export class PlayScene extends Phaser.Scene {
         p.y,
         this.warioProjectiles,
         (sx, sy) => this.triggerShockwave(sx, sy),
-        () => this.triggerLasso(),
         this.level.wario.hp
       );
     }
@@ -575,42 +574,6 @@ export class PlayScene extends Phaser.Scene {
 
   private bossAlive(): boolean {
     return (!!this.bowser && this.bowser.alive) || (!!this.wario && this.wario.alive);
-  }
-
-  /** Wario's lasso: if the player is within reach, reel them in and damage. */
-  private triggerLasso(): void {
-    if (!this.player.alive || !this.wario || !this.wario.alive) return;
-    if (Math.abs(this.player.x - this.wario.x) > WARIO.lassoRange) return;
-
-    const body = this.player.body as Phaser.Physics.Arcade.Body;
-    body.enable = false; // freeze physics so the pull isn't fought by movement
-
-    const rope = this.add.graphics().setDepth(50);
-    const loop = this.add.image(this.player.x, this.player.y, 'lasso-loop').setDepth(51);
-    const targetX = this.wario.x + (this.player.x < this.wario.x ? -40 : 40);
-    const draw = () => {
-      if (!this.wario) return;
-      rope.clear();
-      rope.lineStyle(3, COLORS.lasso, 1);
-      rope.lineBetween(this.wario.x, this.wario.y - 10, this.player.x, this.player.y);
-      loop.setPosition(this.player.x, this.player.y);
-    };
-    draw();
-    this.tweens.add({
-      targets: this.player,
-      x: targetX,
-      y: this.wario.y,
-      duration: WARIO.lassoPullMs,
-      ease: 'Quad.In',
-      onUpdate: draw,
-      onComplete: () => {
-        rope.destroy();
-        loop.destroy();
-        body.enable = true;
-        body.reset(this.player.x, this.player.y);
-        this.damagePlayer();
-      }
-    });
   }
 
   private pushHud(): void {

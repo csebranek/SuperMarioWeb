@@ -55,15 +55,6 @@ export const WARIO = {
   knifeLifetimeMs: 4000,
   bombSpeedX: 200,
   bombJumpVy: -430,
-  // Lasso reels the player in when within horizontal range.
-  lassoIntervalMs: 6500,
-  lassoRange: 340,
-  lassoPullMs: 420,
-  // Standalone AOE shockwave centered on Wario.
-  aoeIntervalMs: 8000,
-  aoeRange: 150,
-  aoeDamageRange: 125,
-  aoeTelegraphMs: 600,
   invulnAfterHitMs: 600,
   jumpIntervalMs: 2600,
   jumpVy: -600

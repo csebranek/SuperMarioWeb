@@ -10,9 +10,6 @@ import { Bomb } from './Bomb';
  *   - Throw attack that alternates between a throwing knife (flat trajectory at
  *     one of three heights relative to the player) and a lobbed bomb/grenade
  *     that explodes into an AOE on landing.
- *   - Lasso: periodically reels the player in like a cowboy's noose, dealing
- *     damage (handled by the onLasso callback in PlayScene).
- *   - AOE shockwave centered on himself, telegraphed before it lands.
  *
  * Requires `hp` fireball hits (or stomps) to defeat.
  */
@@ -24,13 +21,10 @@ export class Wario extends Phaser.Physics.Arcade.Sprite {
   private dir: 1 | -1 = -1;
   private nextThrowAt = 0;
   private throwIsKnife = true;
-  private nextLassoAt = 0;
-  private nextAoeAt = 0;
   private nextJumpAt = 0;
 
   private projectiles: Phaser.Physics.Arcade.Group;
   private onShockwave: (x: number, y: number) => void;
-  private onLasso: () => void;
 
   constructor(
     scene: Phaser.Scene,
@@ -38,7 +32,6 @@ export class Wario extends Phaser.Physics.Arcade.Sprite {
     y: number,
     projectiles: Phaser.Physics.Arcade.Group,
     onShockwave: (x: number, y: number) => void,
-    onLasso: () => void,
     hp: number = WARIO.hp
   ) {
     super(scene, x, y, 'wario');
@@ -48,7 +41,6 @@ export class Wario extends Phaser.Physics.Arcade.Sprite {
     this.hp = hp;
     this.projectiles = projectiles;
     this.onShockwave = onShockwave;
-    this.onLasso = onLasso;
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setSize(44, 64).setOffset(8, 12);
@@ -58,8 +50,6 @@ export class Wario extends Phaser.Physics.Arcade.Sprite {
     body.pushable = false;
 
     this.nextThrowAt = scene.time.now + 1000;
-    this.nextLassoAt = scene.time.now + WARIO.lassoIntervalMs;
-    this.nextAoeAt = scene.time.now + WARIO.aoeIntervalMs;
     this.nextJumpAt = scene.time.now + 1500;
   }
 
@@ -98,26 +88,6 @@ export class Wario extends Phaser.Physics.Arcade.Sprite {
       this.throwIsKnife = !this.throwIsKnife;
     }
 
-    // Lasso reel-in.
-    if (now >= this.nextLassoAt) {
-      this.nextLassoAt = now + WARIO.lassoIntervalMs;
-      this.onLasso();
-    }
-
-    // AOE shockwave centered on Wario, telegraphed.
-    if (now >= this.nextAoeAt) {
-      this.nextAoeAt = now + WARIO.aoeIntervalMs;
-      this.scene?.tweens?.add({
-        targets: this,
-        alpha: 0.4,
-        duration: 120,
-        yoyo: true,
-        repeat: 3
-      });
-      this.scene?.time?.delayedCall(WARIO.aoeTelegraphMs, () => {
-        if (this.alive) this.onShockwave(this.x, this.y);
-      });
-    }
   }
 
   private throwKnife(aim: 1 | -1, playerY: number): void {
