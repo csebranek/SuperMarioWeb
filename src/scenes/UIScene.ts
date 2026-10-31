@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { HUD_KEY } from './PlayScene';
+import * as controls from '../input/controls';
+import { Action, CONTROLS_CHANGED } from '../input/controls';
 
 interface HudState {
   score: number;
@@ -13,6 +15,7 @@ interface HudState {
 
 export class UIScene extends Phaser.Scene {
   private label!: Phaser.GameObjects.Text;
+  private hint!: Phaser.GameObjects.Text;
   // Boss HP UI removed — Bowser will appear only in later levels.
 
   constructor() {
@@ -30,15 +33,17 @@ export class UIScene extends Phaser.Scene {
       })
       .setScrollFactor(0);
 
-    this.add
-      .text(16, this.scale.height - 28, '←→ / A D move    SPACE / ↑ / W jump    [ F ] shoot fireball (Fire form only)', {
+    this.hint = this.add
+      .text(16, this.scale.height - 28, '', {
         fontFamily: 'monospace',
-        fontSize: '13px',
+        fontSize: '12px',
         color: '#ffffff',
         stroke: '#000000',
         strokeThickness: 3
       })
       .setScrollFactor(0);
+    this.refreshHint();
+    this.game.events.on(CONTROLS_CHANGED, this.refreshHint, this);
 
     // Boss HP bar removed — omit boss UI elements.
 
@@ -48,7 +53,18 @@ export class UIScene extends Phaser.Scene {
     });
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.registry.events.off(`changedata-${HUD_KEY}`);
+      this.game.events.off(CONTROLS_CHANGED, this.refreshHint, this);
     });
+  }
+
+  /** Control hint along the bottom edge, built from the current keyboard and gamepad bindings. */
+  private refreshHint(): void {
+    const k = (a: Action): string => controls.keyLabel(a);
+    const p = (a: Action): string => controls.padLabel(a);
+    this.hint.setText(
+      `${k('left')}${k('right')} move   ${k('jump')} jump   ${k('fire')} fire (Fire form)   ${k('pause')} pause     ` +
+        `PAD ${p('left')}/${p('right')} move   ${p('jump')} jump   ${p('fire')} fire   ${p('pause')} pause`
+    );
   }
 
   private render(s: HudState | undefined): void {

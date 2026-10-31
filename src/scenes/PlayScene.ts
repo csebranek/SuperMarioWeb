@@ -17,6 +17,7 @@ import { Wario } from '../objects/Wario';
 import { ThrowingKnife } from '../objects/ThrowingKnife';
 import { Bomb } from '../objects/Bomb';
 import { FireBar } from '../objects/FireBar';
+import * as controls from '../input/controls';
 
 interface SolidData {
   type: 'ground' | 'brick' | 'pipe' | 'q' | 'used';
@@ -62,8 +63,6 @@ export class PlayScene extends Phaser.Scene {
   private inBonus = false;
   /** True while a pipe enter/exit animation is playing. */
   private busy = false;
-  private downKey!: Phaser.Input.Keyboard.Key;
-  private sKey!: Phaser.Input.Keyboard.Key;
   private coins!: Phaser.Physics.Arcade.StaticGroup;
   private goombas!: Phaser.Physics.Arcade.Group;
   private koopas!: Phaser.Physics.Arcade.Group;
@@ -83,7 +82,7 @@ export class PlayScene extends Phaser.Scene {
   private levelCleared = false;
   private levelIndex = 0;
   private level!: LevelData;
-  /** Localhost-only debug readout (column/row under the player). */
+  /** Dev-only debug readout (column/row under the player). Only created when import.meta.env.DEV. */
   private debugText?: Phaser.GameObjects.Text;
 
   constructor() {
@@ -118,8 +117,6 @@ export class PlayScene extends Phaser.Scene {
     this.level = this.inBonus ? mainLevel.bonusPipe!.level : mainLevel;
     const emergeCol = this.registry.get(EMERGE_KEY) as number | undefined;
     this.registry.remove(EMERGE_KEY);
-    this.downKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN);
-    this.sKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.S);
 
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT + 600);
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
@@ -168,9 +165,8 @@ export class PlayScene extends Phaser.Scene {
     if (!this.scene.isActive('UIScene')) this.scene.launch('UIScene');
     this.scene.bringToTop('UIScene');
 
-    // Debug readout, shown only when running locally (npm run dev).
-    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
-    if (isLocal) {
+    // Debug readout: dev server only (npm run dev). Production builds never create it.
+    if (import.meta.env.DEV) {
       // Top-right, in a dark box so it stays readable over any background.
       this.debugText = this.add
         .text(this.cameras.main.width - 12, 44, '', {
@@ -1084,17 +1080,29 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
+  /** Pauses this scene and opens the pause menu on top. */
+  private openPause(): void {
+    this.scene.pause();
+    this.scene.launch('PauseScene', { from: 'PlayScene' });
+  }
+
   update(time: number, delta: number): void {
+    if (
+      !this.busy &&
+      this.player.alive &&
+      !this.levelCleared &&
+      controls.wasPressed('pause')
+    ) {
+      this.openPause();
+      return;
+    }
+
     this.debugText?.setText(
       `COL ${Math.floor(this.player.x / TILE)}  ROW ${Math.floor(this.player.y / TILE)}`
     );
     if (!this.busy) this.player.tick(time, delta);
 
-    if (
-      !this.busy &&
-      this.player.alive &&
-      (Phaser.Input.Keyboard.JustDown(this.downKey) || Phaser.Input.Keyboard.JustDown(this.sKey))
-    ) {
+    if (!this.busy && this.player.alive && controls.wasPressed('down')) {
       this.tryEnterPipe();
     }
 

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { PLAYER, FIRE } from '../constants';
+import * as controls from '../input/controls';
 
 export type PlayerSize = 'small' | 'big' | 'fire';
 export type PowerUpKind = 'mushroom' | 'fire';
@@ -20,18 +21,10 @@ export type DamageResult = 'ignored' | 'shell' | 'armor' | 'demoted' | 'died';
  *
  * Auto-fire:
  *   - Once `autoFire` is set (PlayScene: every FIRE.autoFireCoins coins, or a second
- *     fire flower while already in fire form), holding F keeps firing at
+ *     fire flower while already in fire form), holding fire keeps firing at
  *     FIRE.autoCooldownMs instead of requiring individual presses.
  */
 export class Player extends Phaser.Physics.Arcade.Sprite {
-  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private jumpKey!: Phaser.Input.Keyboard.Key;
-  private fireKey!: Phaser.Input.Keyboard.Key;
-  // WASD aliases for movement.
-  private wKey!: Phaser.Input.Keyboard.Key;
-  private aKey!: Phaser.Input.Keyboard.Key;
-  private dKey!: Phaser.Input.Keyboard.Key;
-
   private size: PlayerSize = 'small';
   private isJumping = false;
   private jumpHeldFor = 0;
@@ -40,7 +33,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   public alive = true;
   public armor = false;
-  /** When true, holding F repeats fireballs at the faster auto-fire rate. */
+  /** When true, holding fire repeats fireballs at the faster auto-fire rate. */
   public autoFire = false;
   /** Set by PlayScene to direct projectiles into its fireballs group. */
   public onShootFireball?: (x: number, y: number, dir: 1 | -1) => void;
@@ -58,14 +51,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     body.setMaxVelocity(PLAYER.maxSpeed, PLAYER.maxFallSpeed);
     body.setDragX(PLAYER.drag);
     body.setSize(18, 26).setOffset(2, 2);
-
-    const kb = scene.input.keyboard!;
-    this.cursors = kb.createCursorKeys();
-    this.jumpKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-    this.fireKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.F);
-    this.wKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.W);
-    this.aKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.A);
-    this.dKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.D);
   }
 
   public getFacing(): 1 | -1 {
@@ -77,8 +62,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     const body = this.body as Phaser.Physics.Arcade.Body;
 
     // Horizontal movement.
-    const left = this.cursors.left?.isDown || this.aKey.isDown;
-    const right = this.cursors.right?.isDown || this.dKey.isDown;
+    const left = controls.isDown('left');
+    const right = controls.isDown('right');
     if (left && !right) {
       body.setAccelerationX(-PLAYER.acceleration);
       this.setFlipX(true);
@@ -92,12 +77,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
 
     // Jumping.
-    const jumpDown =
-      this.jumpKey.isDown || this.cursors.up?.isDown || this.cursors.space?.isDown || this.wKey.isDown;
-    const jumpJustDown =
-      Phaser.Input.Keyboard.JustDown(this.jumpKey) ||
-      Phaser.Input.Keyboard.JustDown(this.wKey) ||
-      (this.cursors.up ? Phaser.Input.Keyboard.JustDown(this.cursors.up) : false);
+    const jumpDown = controls.isDown('jump');
+    const jumpJustDown = controls.wasPressed('jump');
 
     if (jumpJustDown && body.blocked.down) {
       body.setVelocityY(-PLAYER.jumpVelocity);
@@ -114,10 +95,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.isJumping = false;
     }
 
-    // F: throw a carried shell, or shoot a fireball (fire state only; PlayScene decides).
-    // With auto-fire unlocked, holding F repeats at the faster rate.
-    const firePressed = Phaser.Input.Keyboard.JustDown(this.fireKey);
-    const fireWanted = this.autoFire ? this.fireKey.isDown : firePressed;
+    // Fire (F / gamepad B): throw a carried shell, or shoot a fireball (fire state only; PlayScene decides).
+    // With auto-fire unlocked, holding fire repeats at the faster rate.
+    const firePressed = controls.wasPressed('fire');
+    const fireWanted = this.autoFire ? controls.isDown('fire') : firePressed;
     const cooldown = this.autoFire ? FIRE.autoCooldownMs : FIRE.cooldownMs;
     if (fireWanted && time - this.lastFireAt >= cooldown && this.onShootFireball) {
       this.lastFireAt = time;

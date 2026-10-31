@@ -1,14 +1,15 @@
 import Phaser from 'phaser';
 import { startDanceLoop } from '../audio/danceMusic';
 import { FRENZY } from '../constants';
+import * as controls from '../input/controls';
 import { EMERGE_KEY, FRENZY_DONE_KEY, LEVEL_KEY, resetRunRegistry } from './PlayScene';
 
 /**
  * Fusion Frenzy-style drill race reached through the col-52 pipe on level 1-1.
  *
  * Four racers run side by side on spinning drill belts. Obstacles scroll in from the right:
- *   SPACE   jump over the orange hurdles (be airborne when they reach you)
- *   C       hold to duck under the cyan beams (standing into one stumbles you)
+ *   jump    SPACE, or gamepad A (be airborne when the orange hurdles reach you)
+ *   duck    C, or gamepad X (hold to duck under the cyan beams; standing into one stumbles you)
  * A mistake stumbles the racer for a moment and forfeits that obstacle. Three CPU rivals run
  * the same course. First place clears the pipe; any other place costs a life.
  */
@@ -90,11 +91,6 @@ export class FrenzyScene extends Phaser.Scene {
   private returnCol = 0;
   private won = false;
   private stopMusic?: () => void;
-  private keys!: {
-    space: Phaser.Input.Keyboard.Key;
-    c: Phaser.Input.Keyboard.Key;
-    enter: Phaser.Input.Keyboard.Key;
-  };
   private introGroup!: Phaser.GameObjects.Container;
   private countText!: Phaser.GameObjects.Text;
   private timerText!: Phaser.GameObjects.Text;
@@ -123,13 +119,6 @@ export class FrenzyScene extends Phaser.Scene {
     this.stopMusic = undefined;
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.stopDanceMusic());
 
-    const kb = this.input.keyboard!;
-    this.keys = {
-      space: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
-      c: kb.addKey(Phaser.Input.Keyboard.KeyCodes.C),
-      enter: kb.addKey(Phaser.Input.Keyboard.KeyCodes.ENTER)
-    };
-
     this.buildCourse();
     this.buildLanes();
     this.buildHud();
@@ -139,9 +128,14 @@ export class FrenzyScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     const dt = Math.min(delta, 50) / 1000;
+    if ((this.phase === 'countdown' || this.phase === 'race') && controls.wasPressed('pause')) {
+      this.scene.pause();
+      this.scene.launch('PauseScene', { from: 'FrenzyScene' });
+      return;
+    }
     switch (this.phase) {
       case 'intro':
-        if (Phaser.Input.Keyboard.JustDown(this.keys.enter)) this.startCountdown();
+        if (controls.wasPressed('menuOk')) this.startCountdown();
         break;
       case 'countdown':
         this.updateCountdown(dt);
@@ -151,7 +145,7 @@ export class FrenzyScene extends Phaser.Scene {
         break;
       case 'results':
         this.phaseT += dt;
-        if (this.phaseT > 1 && Phaser.Input.Keyboard.JustDown(this.keys.enter)) {
+        if (this.phaseT > 1 && controls.wasPressed('menuOk')) {
           this.leave();
           return;
         }
@@ -247,7 +241,7 @@ export class FrenzyScene extends Phaser.Scene {
       .text(
         SCREEN_W / 2,
         482,
-        'SPACE jump over orange hurdles     C (hold) duck under cyan beams     mistakes stumble you',
+        `${controls.keyLabel('jump')} / ${controls.padLabel('jump')} jump over orange hurdles     ${controls.keyLabel('duck')} / ${controls.padLabel('duck')} (hold) duck under cyan beams     mistakes stumble you`,
         labelStyle(15, '#aab4e6')
       )
       .setOrigin(0.5)
@@ -266,10 +260,10 @@ export class FrenzyScene extends Phaser.Scene {
         this.add.rectangle(cx, 300, 640, 320, 0x05060f, 0.9),
         this.add.text(cx, 160, 'FUSION FRENZY', labelStyle(44, '#ffe14d')).setOrigin(0.5),
         this.add.text(cx, 218, 'Race the drill against three CPU rivals', labelStyle(18, '#ffffff')).setOrigin(0.5),
-        this.add.text(cx, 266, 'SPACE  jump over the ORANGE hurdles', labelStyle(18, hex(HURDLE_COLOR))).setOrigin(0.5),
-        this.add.text(cx, 298, 'C  hold to duck under the CYAN beams', labelStyle(18, hex(BEAM_COLOR))).setOrigin(0.5),
+        this.add.text(cx, 266, `${controls.keyLabel('jump')} / ${controls.padLabel('jump')}   jump over the ORANGE hurdles`, labelStyle(18, hex(HURDLE_COLOR))).setOrigin(0.5),
+        this.add.text(cx, 298, `${controls.keyLabel('duck')} / ${controls.padLabel('duck')}   hold to duck under the CYAN beams`, labelStyle(18, hex(BEAM_COLOR))).setOrigin(0.5),
         this.add.text(cx, 340, 'Every mistake stumbles you and costs the obstacle', labelStyle(16, '#cfd8ff')).setOrigin(0.5),
-        this.add.text(cx, 400, 'Press ENTER to start', labelStyle(22, '#7cffae')).setOrigin(0.5)
+        this.add.text(cx, 400, 'Press ENTER or A to start', labelStyle(22, '#7cffae')).setOrigin(0.5)
       ])
       .setDepth(40);
   }
@@ -286,7 +280,7 @@ export class FrenzyScene extends Phaser.Scene {
       this.resultRows.push(row);
       items.push(row);
     }
-    items.push(this.add.text(cx, 430, 'Press ENTER to return to the pipe', labelStyle(18, '#cfd8ff')).setOrigin(0.5));
+    items.push(this.add.text(cx, 430, 'Press ENTER or A to return to the pipe', labelStyle(18, '#cfd8ff')).setOrigin(0.5));
     this.resultGroup = this.add.container(0, 0, items).setDepth(50).setVisible(false);
   }
 
@@ -353,9 +347,9 @@ export class FrenzyScene extends Phaser.Scene {
 
   /** SPACE is buffered briefly so a press just before landing still jumps. */
   private playerIntent(r: Racer, dt: number): { jump: boolean; duck: boolean } {
-    if (Phaser.Input.Keyboard.JustDown(this.keys.space)) r.jumpBuffer = FRENZY.jumpBufferMs / 1000;
+    if (controls.wasPressed('jump')) r.jumpBuffer = FRENZY.jumpBufferMs / 1000;
     r.jumpBuffer = Math.max(0, r.jumpBuffer - dt);
-    return { jump: r.jumpBuffer > 0, duck: this.keys.c.isDown };
+    return { jump: r.jumpBuffer > 0, duck: controls.isDown('duck') };
   }
 
   /** CPU racers decide once per obstacle whether they will handle it correctly. */

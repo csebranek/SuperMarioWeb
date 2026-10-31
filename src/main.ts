@@ -3,6 +3,9 @@ import { PlayScene } from './scenes/PlayScene';
 import { UIScene } from './scenes/UIScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { FrenzyScene } from './scenes/FrenzyScene';
+import { PauseScene } from './scenes/PauseScene';
+import { ControlsScene } from './scenes/ControlsScene';
+import { pollControls } from './input/controls';
 
 /**
  * Phaser game configuration.
@@ -33,8 +36,9 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH
   },
-  scene: [PlayScene, UIScene, GameOverScene, FrenzyScene]
+  scene: [PlayScene, UIScene, GameOverScene, FrenzyScene, PauseScene, ControlsScene]
 };
 
-// eslint-disable-next-line no-new
-new Phaser.Game(config);
+const game = new Phaser.Game(config);
+// Read keyboard and gamepad once per frame, before any scene updates (see src/input/controls.ts).
+game.events.on(Phaser.Core.Events.PRE_STEP, pollControls);
