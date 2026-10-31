@@ -3,6 +3,8 @@ import { PLAYER, FIRE } from '../constants';
 
 export type PlayerSize = 'small' | 'big' | 'fire';
 export type PowerUpKind = 'mushroom' | 'fire';
+/** Outcome of a hit: ignored (invulnerable), absorbed by shell/armor, power lost, or dead. */
+export type DamageResult = 'ignored' | 'shell' | 'armor' | 'demoted' | 'died';
 
 /**
  * Player controller.
@@ -17,8 +19,9 @@ export type PowerUpKind = 'mushroom' | 'fire';
  *     Consumed by the next damage event (no demotion).
  *
  * Auto-fire:
- *   - Once `autoFire` is set (PlayScene, after FIRE.autoFireCoins coins), holding F
- *     keeps firing at FIRE.autoCooldownMs instead of requiring individual presses.
+ *   - Once `autoFire` is set (PlayScene: every FIRE.autoFireCoins coins, or a second
+ *     fire flower while already in fire form), holding F keeps firing at
+ *     FIRE.autoCooldownMs instead of requiring individual presses.
  */
 export class Player extends Phaser.Physics.Arcade.Sprite {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -158,33 +161,42 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
   }
 
-  /** Returns `true` if the player died from this hit. */
-  public takeDamage(time: number): boolean {
-    if (time < this.invulnUntil) return false;
+  /**
+   * Applies one hit. `shellHeld` means the player is carrying a shell, which
+   * absorbs the hit (the caller destroys the shell).
+   */
+  public takeDamage(time: number, shellHeld = false): DamageResult {
+    if (time < this.invulnUntil) return 'ignored';
 
     // Any hit costs the rapid auto-fire ability.
     this.autoFire = false;
+
+    // A carried shell absorbs the hit first.
+    if (shellHeld) {
+      this.invulnUntil = time + 1200;
+      return 'shell';
+    }
 
     // Armor absorbs the hit without demoting power state.
     if (this.armor) {
       this.armor = false;
       this.removeArmorRing();
       this.invulnUntil = time + 1200;
-      return false;
+      return 'armor';
     }
 
     if (this.size === 'fire') {
       this.setSizeState('big');
       this.invulnUntil = time + 1500;
-      return false;
+      return 'demoted';
     }
     if (this.size === 'big') {
       this.setSizeState('small');
       this.invulnUntil = time + 1500;
-      return false;
+      return 'demoted';
     }
     this.die();
-    return true;
+    return 'died';
   }
 
   public die(): void {

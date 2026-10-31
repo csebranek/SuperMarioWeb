@@ -27,11 +27,15 @@ export interface LevelData {
   wario?: { col: number; hp?: number };
   /** Castle/underground look: grey bricks, black sky, lava fills every gap in the ground. */
   castle?: boolean;
+  /** Night look: star sky, moon and pine silhouettes, cooler tinted blocks, night music. */
+  night?: boolean;
   fireBars?: FireBarData[];
   /** Pipe (col) the player can enter with DOWN to reach a bonus area; they emerge from `returnCol`. */
   bonusPipe?: { col: number; returnCol: number; level: LevelData };
   /** Horizontal exit tube in a bonus area: the mouth faces left, so run right into it to leave. */
   exitPipe?: { col: number; length: number };
+  /** Pipe (col) that launches the Fusion Frenzy race; closed again once won. */
+  minigamePipe?: { col: number };
   /** Column of the end-of-level flag, or -1 for no flag (bonus areas). */
   flagCol: number;
   playerStart: { col: number; row: number };
@@ -120,7 +124,8 @@ export const LEVELS: LevelData[] = [
       { start: 34, end: 60 },
       { start: 64, end: W }
     ],
-    pipes: [{ col: 22, height: 2 }, { col: 28, height: 2 }],
+    // The col-52 pipe launches the Fusion Frenzy race (DOWN to enter).
+    pipes: [{ col: 22, height: 2 }, { col: 28, height: 2 }, { col: 52, height: 2 }],
     bricks: [
       { col: 40, row: 11 }, { col: 41, row: 11 }, { col: 43, row: 11 }, { col: 44, row: 11 }
     ],
@@ -138,6 +143,7 @@ export const LEVELS: LevelData[] = [
     // Stand on the col-22 pipe and press DOWN; you come back out of the col-28 pipe.
     bonusPipe: { col: 22, returnCol: 28, level: BONUS_LEVEL },
     flagCol: 95,
+    minigamePipe: { col: 52 },
     playerStart: { col: 2, row: 14 }
   },
 
@@ -415,41 +421,56 @@ export const LEVELS: LevelData[] = [
     playerStart: { col: 2, row: 14 }
   },
 
-  // 11 — final boss arena.
+  // 11 — moonlit night run: short islands joined by brick bridges, fire bars over the pits.
   {
-    name: '1-11 The Final Run',
+    name: '2-1 Moonlit Run',
+    night: true,
     groundSpans: [
-      { start: 0, end: 10 },
-      { start: 14, end: 22 },
-      { start: 26, end: 34 },
-      { start: 38, end: 50 },
-      { start: 54, end: 60 },
-      { start: 64, end: 74 },
-      { start: 78, end: W }
+      { start: 0, end: 9 },
+      { start: 13, end: 19 },
+      { start: 23, end: 27 },
+      { start: 31, end: 39 },
+      { start: 43, end: 47 },
+      { start: 51, end: 59 },
+      { start: 63, end: 67 },
+      { start: 71, end: 79 },
+      { start: 83, end: W }
     ],
-    pipes: [{ col: 40, height: 3 }, { col: 70, height: 4 }],
+    pipes: [{ col: 16, height: 3 }, { col: 35, height: 4 }, { col: 65, height: 5 }, { col: 86, height: 2 }],
     bricks: [
-      { col: 12, row: 10 },
-      { col: 24, row: 10 }, { col: 25, row: 10 },
-      { col: 36, row: 8 }, { col: 37, row: 8 },
-      { col: 52, row: 10 }, { col: 53, row: 10 },
-      { col: 62, row: 8 }, { col: 63, row: 8 },
-      { col: 76, row: 10 }, { col: 77, row: 10 }
+      // Brick bridges arching over the pits.
+      { col: 10, row: 11 }, { col: 11, row: 11 }, { col: 12, row: 11 },
+      { col: 20, row: 11 }, { col: 21, row: 11 }, { col: 22, row: 11 },
+      { col: 40, row: 11 }, { col: 41, row: 11 }, { col: 42, row: 11 },
+      { col: 60, row: 11 }, { col: 61, row: 11 }, { col: 62, row: 11 },
+      { col: 80, row: 11 }, { col: 81, row: 11 }, { col: 82, row: 11 }
     ],
     qBlocks: [
-      { col: 12, row: 8, contents: 'mushroom' },
-      { col: 37, row: 6, contents: 'coin' },
-      { col: 63, row: 6, contents: 'coin' },
-      { col: 85, row: 11, contents: 'coin' }
+      { col: 11, row: 9, contents: 'mushroom' },
+      { col: 21, row: 9, contents: 'coin' },
+      { col: 41, row: 9, contents: 'coin' },
+      { col: 61, row: 9, contents: 'mushroom' },
+      { col: 81, row: 9, contents: 'coin' }
     ],
     coins: [
-      { col: 12, row: 8 }, { col: 24, row: 8 }, { col: 36, row: 6 },
-      { col: 52, row: 8 }, { col: 62, row: 6 }, { col: 76, row: 8 },
-      { col: 85, row: 13 }, { col: 90, row: 13 }
+      // Walking height on each island.
+      { col: 3, row: 13 }, { col: 6, row: 13 }, { col: 14, row: 13 }, { col: 25, row: 13 },
+      { col: 33, row: 13 }, { col: 38, row: 13 }, { col: 45, row: 13 }, { col: 54, row: 13 },
+      { col: 57, row: 13 }, { col: 64, row: 13 }, { col: 74, row: 13 }, { col: 77, row: 13 },
+      { col: 85, row: 13 }, { col: 89, row: 13 },
+      // On top of each bridge.
+      { col: 10, row: 10 }, { col: 12, row: 10 }, { col: 20, row: 10 }, { col: 22, row: 10 },
+      { col: 40, row: 10 }, { col: 42, row: 10 }, { col: 60, row: 10 }, { col: 62, row: 10 },
+      { col: 80, row: 10 }, { col: 82, row: 10 }
     ],
-    goombas: [8, 18, 30, 45, 58, 68, 82],
-    koopas: [20, 48, 72],
-    fireFlowers: [{ col: 53, row: 9 }],
+    goombas: [6, 14, 25, 33, 45, 54, 75, 88],
+    koopas: [18, 38, 55, 76],
+    fireFlowers: [{ col: 4, row: 14 }],
+    fireBars: [
+      { col: 29, row: 8, length: 4, speed: 80 },
+      { col: 49, row: 8, length: 4, speed: -80 },
+      { col: 69, row: 8, length: 4, speed: 80 }
+    ],
     bowser: { col: 90, hp: 20 },
     flagCol: 97,
     playerStart: { col: 2, row: 14 }
@@ -457,7 +478,7 @@ export const LEVELS: LevelData[] = [
 
   // 12 — goomba gauntlet over a broken causeway.
   {
-    name: '2-1 Goomba Gauntlet',
+    name: '2-2 Goomba Gauntlet',
     groundSpans: [
       { start: 0, end: 16 },
       { start: 20, end: 30 },
@@ -491,7 +512,7 @@ export const LEVELS: LevelData[] = [
 
   // 13 — koopa caverns: shells everywhere, low brick ceilings.
   {
-    name: '2-2 Koopa Caverns',
+    name: '2-3 Koopa Caverns',
     groundSpans: [{ start: 0, end: W }],
     pipes: [
       { col: 16, height: 3 }, { col: 28, height: 4 },
@@ -522,7 +543,7 @@ export const LEVELS: LevelData[] = [
 
   // 14 — sky fortress: floating platforms over a deep pit gauntlet.
   {
-    name: '2-3 Sky Fortress',
+    name: '2-4 Sky Fortress',
     groundSpans: [
       { start: 0, end: 10 },
       { start: 15, end: 21 },
@@ -561,7 +582,7 @@ export const LEVELS: LevelData[] = [
 
   // 15 — Wario's Castle: the final showdown.
   {
-    name: "2-4 Wario's Castle",
+    name: "2-5 Wario's Castle",
     groundSpans: [
       { start: 0, end: 18 },
       { start: 22, end: 34 },

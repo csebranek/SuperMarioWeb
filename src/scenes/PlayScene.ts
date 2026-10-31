@@ -35,6 +35,22 @@ export const BONUS_DONE_KEY = 'bonusDone';
 /** Whether the player still holds a shield, carried between levels and bonus trips. */
 export const SHIELD_KEY = 'shield';
 export const AUTOFIRE_KEY = 'autoFire';
+/** Level indices whose Fusion Frenzy race has been won; their minigame pipe stays closed. */
+export const FRENZY_DONE_KEY = 'frenzyDone';
+
+/** Resets the run (score, lives, progress). */
+export function resetRunRegistry(registry: Phaser.Data.DataManager): void {
+  registry.set('score', 0);
+  registry.set('lives', 3);
+  registry.set('coins', 0);
+  registry.set(SHIELD_KEY, false);
+  registry.set(AUTOFIRE_KEY, false);
+  registry.set(LEVEL_KEY, 0);
+  registry.set(SIZE_KEY, 'small');
+  registry.set(BONUS_KEY, false);
+  registry.set(BONUS_DONE_KEY, []);
+  registry.set(FRENZY_DONE_KEY, []);
+}
 
 export class PlayScene extends Phaser.Scene {
   private player!: Player;
@@ -67,6 +83,8 @@ export class PlayScene extends Phaser.Scene {
   private levelCleared = false;
   private levelIndex = 0;
   private level!: LevelData;
+  /** Localhost-only debug readout (column/row under the player). */
+  private debugText?: Phaser.GameObjects.Text;
 
   constructor() {
     super('PlayScene');
@@ -105,12 +123,18 @@ export class PlayScene extends Phaser.Scene {
 
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT + 600);
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.cameras.main.setBackgroundColor(this.level.castle ? '#000000' : '#5c94fc');
+    this.cameras.main.setBackgroundColor(
+      this.level.castle ? '#000000' : this.level.night ? '#0b1030' : '#5c94fc'
+    );
     if (!this.level.castle) this.buildBackground();
 
     // Background music: overworld tracks on normal levels, the cave loop underground.
-    // Level 5 (index 4, the Wario level) gets the scary track.
-    const track = this.inBonus ? 'underground' : this.levelIndex === 4 ? 'scary' : 'overworld';
+    // The Wario level (index 4) and night levels get the scary track.
+    const track = this.inBonus
+      ? 'underground'
+      : this.levelIndex === 4 || this.level.night
+      ? 'scary'
+      : 'overworld';
     this.music = this.sound.add(track, { loop: true, volume: 0.35 });
     this.music.play();
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -144,8 +168,25 @@ export class PlayScene extends Phaser.Scene {
     if (!this.scene.isActive('UIScene')) this.scene.launch('UIScene');
     this.scene.bringToTop('UIScene');
 
-    // Announce boss approach on level 10 (index 9).
-    if (this.levelIndex === 9) {
+    // Debug readout, shown only when running locally (npm run dev).
+    const isLocal = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+    if (isLocal) {
+      // Top-right, in a dark box so it stays readable over any background.
+      this.debugText = this.add
+        .text(this.cameras.main.width - 12, 44, '', {
+          fontFamily: 'monospace',
+          fontSize: '18px',
+          color: '#ffe14d',
+          backgroundColor: '#000000cc',
+          padding: { x: 8, y: 4 }
+        })
+        .setOrigin(1, 0)
+        .setScrollFactor(0)
+        .setDepth(90);
+    }
+
+    // Announce Bowser on any level that has him (index 9 and the 2-1 night run).
+    if (this.level.bowser) {
       this.showToast('BOWSER APPROACHES!', 3200);
     }
     if (this.level.wario) {
@@ -155,6 +196,10 @@ export class PlayScene extends Phaser.Scene {
 
   /** Scatters decorative, non-colliding clouds/hills/bushes/grass behind the level. */
   private buildBackground(): void {
+    if (this.level.night) {
+      this.buildNightBackground();
+      return;
+    }
     const groundY = 15 * TILE; // top of the ground tiles
 
     // True if every sampled x position (in pixels) has ground beneath it —
@@ -205,6 +250,31 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  /** Night variant: starry sky, a moon and dark pine silhouettes instead of the day scenery. */
+  private buildNightBackground(): void {
+    const groundY = 15 * TILE;
+    for (let i = 0; i < 140; i++) {
+      const x = Phaser.Math.Between(0, WORLD_WIDTH);
+      const y = Phaser.Math.Between(20, 300);
+      const r = Math.random() < 0.2 ? 2 : 1;
+      this.add
+        .circle(x, y, r, 0xffffff, Phaser.Math.FloatBetween(0.4, 1))
+        .setScrollFactor(0.2)
+        .setDepth(-45);
+    }
+    this.add.circle(860, 90, 34, 0xfff6c8).setScrollFactor(0.2).setDepth(-44);
+
+    const pines = this.add.graphics().setDepth(-30);
+    pines.fillStyle(0x0d1a33, 1);
+    for (let x = 30; x < WORLD_WIDTH; x += Phaser.Math.Between(70, 130)) {
+      const col = Math.floor(x / TILE);
+      if (!this.level.groundSpans.some((s) => col >= s.start && col <= s.end)) continue;
+      const w = Phaser.Math.Between(40, 64);
+      const h = Phaser.Math.Between(90, 170);
+      pines.fillTriangle(x - w / 2, groundY, x + w / 2, groundY, x, groundY - h);
+    }
+  }
+
   private buildLevel(): void {
     const groundKey = this.level.castle ? 'tile-castle' : 'tile-ground';
     const brickKey = this.level.castle ? 'tile-castle' : 'tile-brick';
@@ -216,9 +286,12 @@ export class PlayScene extends Phaser.Scene {
     }
     // Once a level's underground area is finished, its entry pipe closes (plain pipe, no marker).
     const entryOpen = !!this.level.bonusPipe && !this.bonusLocked();
+    const frenzyOpen = !!this.level.minigamePipe && !this.frenzyLocked();
     for (const pipe of this.level.pipes) {
       // Open entrance pipes are purple with a lip and a marker arrow.
-      const isEntry = entryOpen && pipe.col === this.level.bonusPipe?.col;
+      const isEntry =
+        (entryOpen && pipe.col === this.level.bonusPipe?.col) ||
+        (frenzyOpen && pipe.col === this.level.minigamePipe?.col);
       for (let i = 0; i < pipe.height; i++) {
         const isTop = i === pipe.height - 1;
         const key = isEntry ? (isTop ? 'tile-pipe-entry-top' : 'tile-pipe-entry') : 'tile-pipe';
@@ -325,6 +398,7 @@ export class PlayScene extends Phaser.Scene {
     const pos = tileCenter(col, row);
     const sprite = this.solids.create(pos.x, pos.y, key) as Phaser.Physics.Arcade.Sprite;
     sprite.setData('solid', { type } as SolidData);
+    if (this.level.night) sprite.setTint(0x8c9cc8);
     sprite.refreshBody();
     return sprite;
   }
@@ -401,7 +475,17 @@ export class PlayScene extends Phaser.Scene {
       const wasFire = this.player.isFire();
       this.player.powerUp('fire');
       this.addScore(1500);
-      if (!wasFire) this.showToast('FIRE POWER!  Press  F  to shoot fireballs');
+      if (wasFire) {
+        // A second fire flower while already in fire form also grants rapid fire.
+        this.player.autoFire = true;
+        this.showToast('RAPID FIRE!  Hold  F  for rapid fireballs');
+      } else {
+        this.showToast(
+          this.player.autoFire
+            ? 'FIRE POWER!  Hold  F  for rapid fireballs'
+            : 'FIRE POWER!  Press  F  to shoot fireballs'
+        );
+      }
     });
 
     // Fireball ↔ enemies.
@@ -433,8 +517,7 @@ export class PlayScene extends Phaser.Scene {
           const fb = fbObj as Fireball;
           fb.destroy();
           if (this.bowser!.hit()) {
-            this.addScore(5000);
-            this.completeLevel();
+            this.onBowserDefeated();
           } else {
             this.addScore(100);
             this.pushHud();
@@ -450,8 +533,7 @@ export class PlayScene extends Phaser.Scene {
         if (pBody.velocity.y > 0 && this.player.y < b.y - 16) {
           this.player.bounce();
           if (b.hit()) {
-            this.addScore(5000);
-            this.completeLevel();
+            this.onBowserDefeated();
           } else {
             this.pushHud();
           }
@@ -590,7 +672,11 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
-  /** Shield every ARMOR.coinThreshold total coins; rapid auto-fire at FIRE.autoFireCoins. */
+  /**
+   * Shield every ARMOR.coinThreshold coins. Rapid auto-fire unlocks at every
+   * FIRE.autoFireCoins multiple (50, 100, ...). The auto-fire notice only shows
+   * in fire form; otherwise it appears when a fire flower is collected.
+   */
   private onCoinCollected(): void {
     const total = this.coinsCollected;
     if (total % ARMOR.coinThreshold === 0) {
@@ -600,9 +686,11 @@ export class PlayScene extends Phaser.Scene {
         this.showToast(`${total} COINS!  SHIELD ACQUIRED`, 2400);
       }
     }
-    if (total === FIRE.autoFireCoins) {
+    if (total % FIRE.autoFireCoins === 0 && !this.player.autoFire) {
       this.player.autoFire = true;
-      this.showToast('AUTO-FIRE!  Hold  F  for rapid fireballs', 3200);
+      if (this.player.isFire()) {
+        this.showToast('AUTO-FIRE!  Hold  F  for rapid fireballs', 3200);
+      }
     }
   }
 
@@ -691,9 +779,24 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private damagePlayer(): void {
-    const died = this.player.takeDamage(this.time.now);
+    const result = this.player.takeDamage(this.time.now, !!this.heldShell);
+    if (result === 'shell') this.breakHeldShell();
     this.pushHud();
-    if (died) this.handlePlayerDeath();
+    if (result === 'died') this.handlePlayerDeath();
+  }
+
+  /** A carried shell soaks up one hit and is then destroyed. */
+  private breakHeldShell(): void {
+    const k = this.heldShell;
+    this.heldShell = undefined;
+    k?.destroy();
+    this.showToast('SHELL BLOCKED THE HIT!', 1800);
+  }
+
+  /** Defeating Bowser no longer ends the level; the flag is still required, as with Wario. */
+  private onBowserDefeated(): void {
+    this.addScore(5000);
+    this.showToast('BOWSER DEFEATED!  Run to the flag', 3200);
   }
 
   private bossAlive(): boolean {
@@ -781,15 +884,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private resetRegistry(): void {
-    this.registry.set('score', 0);
-    this.registry.set('lives', 3);
-    this.registry.set('coins', 0);
-    this.registry.set(SHIELD_KEY, false);
-    this.registry.set(AUTOFIRE_KEY, false);
-    this.registry.set(LEVEL_KEY, 0);
-    this.registry.set(SIZE_KEY, 'small');
-    this.registry.set(BONUS_KEY, false);
-    this.registry.set(BONUS_DONE_KEY, []);
+    resetRunRegistry(this.registry);
   }
 
   private persistProgress(): void {
@@ -801,19 +896,39 @@ export class PlayScene extends Phaser.Scene {
     this.registry.set(SIZE_KEY, this.playerPower());
   }
 
-  /** Press DOWN on the bonus pipe (or the bonus area's exit pipe) to travel through it. */
+  /**
+   * Press DOWN on an entrance pipe: the bonus pipe leads to the underground area,
+   * the minigame pipe leads to the Fusion Frenzy race.
+   */
   private tryEnterPipe(): void {
-    if (this.inBonus || this.bonusLocked()) return;
-    const entryCol = this.level.bonusPipe?.col;
-    if (entryCol === undefined) return;
-    const pipe = this.level.pipes.find((p) => p.col === entryCol);
-    if (!pipe) return;
+    if (this.inBonus) return;
     const body = this.player.body as Phaser.Physics.Arcade.Body;
-    const topY = (15 - pipe.height) * TILE;
-    const centerX = (pipe.col + 1) * TILE;
-    if (!body.blocked.down || Math.abs(this.player.x - centerX) > 24) return;
-    if (Math.abs(body.bottom - topY) > 4) return;
+    if (!body.blocked.down) return;
 
+    // Every open entrance is a candidate; the player must be standing on the one they are over.
+    const targets: { col: number; toFrenzy: boolean }[] = [];
+    if (this.level.bonusPipe && !this.bonusLocked()) {
+      targets.push({ col: this.level.bonusPipe.col, toFrenzy: false });
+    }
+    if (this.level.minigamePipe && !this.frenzyLocked()) {
+      targets.push({ col: this.level.minigamePipe.col, toFrenzy: true });
+    }
+
+    for (const target of targets) {
+      const pipe = this.level.pipes.find((p) => p.col === target.col);
+      if (!pipe) continue;
+      const topY = (15 - pipe.height) * TILE;
+      const centerX = (pipe.col + 1) * TILE;
+      if (Math.abs(this.player.x - centerX) > 24) continue;
+      if (Math.abs(body.bottom - topY) > 4) continue;
+      this.startPipeDescent(pipe.col, target.toFrenzy, centerX);
+      return;
+    }
+  }
+
+  /** Slides the player down into an entrance pipe, then loads the matching destination. */
+  private startPipeDescent(pipeCol: number, toFrenzy: boolean, centerX: number): void {
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
     this.busy = true;
     body.setVelocity(0, 0);
     body.setAcceleration(0, 0);
@@ -826,6 +941,10 @@ export class PlayScene extends Phaser.Scene {
       duration: 500,
       onComplete: () => {
         this.persistProgress();
+        if (toFrenzy) {
+          this.scene.start('FrenzyScene', { returnCol: pipeCol });
+          return;
+        }
         this.registry.set(BONUS_KEY, true);
         this.scene.restart();
       }
@@ -860,6 +979,12 @@ export class PlayScene extends Phaser.Scene {
         this.scene.restart();
       }
     });
+  }
+
+  /** True once this level's Fusion Frenzy race has been won, so its minigame pipe stays closed. */
+  private frenzyLocked(): boolean {
+    const done = (this.registry.get(FRENZY_DONE_KEY) as number[] | undefined) ?? [];
+    return done.includes(this.levelIndex);
   }
 
   /** True once this level's underground area has been finished, so its entry pipe stays closed. */
@@ -960,6 +1085,9 @@ export class PlayScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
+    this.debugText?.setText(
+      `COL ${Math.floor(this.player.x / TILE)}  ROW ${Math.floor(this.player.y / TILE)}`
+    );
     if (!this.busy) this.player.tick(time, delta);
 
     if (

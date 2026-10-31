@@ -90,6 +90,45 @@ export const FIREBAR = {
   hitRadius: 6
 } as const;
 
+/** Fusion Frenzy-style drill race (see FrenzyScene). Four racers, obstacles scroll in from the right. */
+export const FRENZY = {
+  laneCount: 4,
+  obstacleCount: 36,
+  /** Gap in px between one obstacle and the next. */
+  gapMin: 260,
+  gapMax: 420,
+  startSpeed: 250,
+  /** Speed gained per second of racing, in px/s. */
+  rampPerSec: 3,
+  maxSpeed: 330,
+  gravity: 1400,
+  /** Jump height in px. */
+  jumpPeak: 90,
+  /** A SPACE press is remembered this long, so a press just before landing still jumps. */
+  jumpBufferMs: 150,
+  standHeight: 40,
+  duckHeight: 18,
+  runnerHalfWidth: 12,
+  /** Screen x of every racer; obstacles scroll toward it. */
+  runnerScreenX: 240,
+  /** Hurdles sit on the ground: jump them. */
+  hurdleHeight: 26,
+  hurdleWidth: 34,
+  /** Beams float between these heights: duck under them. */
+  beamBottom: 30,
+  beamTop: 62,
+  beamWidth: 34,
+  stumbleMs: 600,
+  /** CPU racers start reacting when an obstacle is this many px ahead. */
+  cpuReactPx: 70,
+  /** CPU chance of handling each obstacle correctly, for CPU 1 to CPU 3. */
+  cpuSkill: [0.93, 0.85, 0.74],
+  timeLimitMs: 120000,
+  cleanPoints: 100,
+  /** Placement bonus for 1st to 4th. */
+  placePoints: [300, 200, 100, 0]
+} as const;
+
 export const COLORS = {
   ground: 0xc56a23,
   groundTop: 0x39b54a,

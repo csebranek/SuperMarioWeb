@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { PlayScene } from './scenes/PlayScene';
 import { UIScene } from './scenes/UIScene';
 import { GameOverScene } from './scenes/GameOverScene';
+import { FrenzyScene } from './scenes/FrenzyScene';
 
 /**
  * Phaser game configuration.
@@ -32,7 +33,7 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH
   },
-  scene: [PlayScene, UIScene, GameOverScene]
+  scene: [PlayScene, UIScene, GameOverScene, FrenzyScene]
 };
 
 // eslint-disable-next-line no-new
