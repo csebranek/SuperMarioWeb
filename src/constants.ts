@@ -34,6 +34,10 @@ export const ENEMY = {
 
 export const FIRE = {
   cooldownMs: 350,
+  /** Faster repeat rate once auto-fire is unlocked (holding F). */
+  autoCooldownMs: 120,
+  /** Total coins collected before holding F auto-fires. */
+  autoFireCoins: 50,
   speedX: 380,
   jumpVy: -180,
   bounceVy: -260,
@@ -42,6 +46,7 @@ export const FIRE = {
 } as const;
 
 export const ARMOR = {
+  /** A shield is granted every time the total coin count reaches a multiple of this. */
   coinThreshold: 10
 } as const;
 
@@ -78,6 +83,11 @@ export const BOSS = {
   invulnAfterHitMs: 600,
   jumpIntervalMs: 2200,
   jumpVy: -650
+} as const;
+
+export const FIREBAR = {
+  segmentSpacing: 14,
+  hitRadius: 6
 } as const;
 
 export const COLORS = {
@@ -119,6 +129,13 @@ export const COLORS = {
   bomb: 0x1b1b1b,
   bombFuse: 0xffb347,
   lasso: 0xb9762f,
+  castle: 0x8c8c94,
+  castleDark: 0x4a4a52,
+  castleLight: 0xc4c4cc,
+  lava: 0xe8400c,
+  lavaGlow: 0xffa21a,
+  firebarBlock: 0xb8732e,
+  fireSegment: 0xff7a1a,
   bgHill: 0x3f9a52,
   cloud: 0xffffff
 } as const;

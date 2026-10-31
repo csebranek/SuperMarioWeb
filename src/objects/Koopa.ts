@@ -6,12 +6,16 @@ import { ENEMY } from '../constants';
  * Touching the shell from the side kicks it; a kicked shell slides and
  * destroys anything in its path (including the player if they touch it from
  * the side).
+ *
+ * A stationary shell can also be picked up ('held') and thrown.
  */
-export type KoopaState = 'walk' | 'shell' | 'sliding';
+export type KoopaState = 'walk' | 'shell' | 'sliding' | 'held';
 
 export class Koopa extends Phaser.Physics.Arcade.Sprite {
   public state: KoopaState = 'walk';
   public alive = true;
+  /** Until this scene time (ms) the shell can't be kicked and a sliding shell can't hurt the player. */
+  public safeUntil = 0;
   private dir: 1 | -1 = -1;
 
   constructor(scene: Phaser.Scene, x: number, y: number) {
@@ -32,7 +36,7 @@ export class Koopa extends Phaser.Physics.Arcade.Sprite {
   }
 
   public tick(): void {
-    if (!this.alive) return;
+    if (!this.alive || this.state === 'held') return;
     const body = this.body as Phaser.Physics.Arcade.Body;
     if (this.state === 'walk' || this.state === 'sliding') {
       if (body.blocked.left || body.blocked.right) {
@@ -61,10 +65,12 @@ export class Koopa extends Phaser.Physics.Arcade.Sprite {
       const body = this.body as Phaser.Physics.Arcade.Body;
       body.setSize(22, 18).setOffset(2, 2);
       body.setVelocityX(0);
+      this.safeUntil = this.scene.time.now + 400;
     } else if (this.state === 'sliding') {
       // Stopping a sliding shell.
       this.state = 'shell';
       (this.body as Phaser.Physics.Arcade.Body).setVelocityX(0);
+      this.safeUntil = this.scene.time.now + 400;
     }
   }
 
@@ -72,7 +78,31 @@ export class Koopa extends Phaser.Physics.Arcade.Sprite {
     if (this.state !== 'shell') return;
     this.state = 'sliding';
     this.dir = this.x < fromX ? -1 : 1;
+    this.safeUntil = this.scene.time.now + 250;
     (this.body as Phaser.Physics.Arcade.Body).setVelocityX(ENEMY.shellSpeed * this.dir);
+  }
+
+  /** Player grabs the shell: freeze it, switch off gravity and collisions. */
+  public pickUp(): void {
+    if (this.state !== 'shell') return;
+    this.state = 'held';
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.setVelocity(0, 0);
+    body.setAllowGravity(false);
+    body.checkCollision.none = true;
+  }
+
+  /** Release a held shell as a sliding projectile. */
+  public throwShell(dir: 1 | -1, x: number, y: number): void {
+    if (this.state !== 'held') return;
+    this.state = 'sliding';
+    this.dir = dir;
+    this.safeUntil = this.scene.time.now + 300;
+    this.setPosition(x, y);
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.checkCollision.none = false;
+    body.setAllowGravity(true);
+    body.setVelocity(ENEMY.shellSpeed * dir, 0);
   }
 
   public isHarmless(): boolean {

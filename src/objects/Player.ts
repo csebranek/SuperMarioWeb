@@ -13,8 +13,12 @@ export type PowerUpKind = 'mushroom' | 'fire';
  *   fire   ──damage──▶ big   ──damage──▶ small ──damage──▶ dead
  *
  * Armor:
- *   - Granted by collecting >= ARMOR.coinThreshold coins (handled in
- *     PlayScene). Consumed by the next damage event (no demotion).
+ *   - Granted every ARMOR.coinThreshold total coins (handled in PlayScene).
+ *     Consumed by the next damage event (no demotion).
+ *
+ * Auto-fire:
+ *   - Once `autoFire` is set (PlayScene, after FIRE.autoFireCoins coins), holding F
+ *     keeps firing at FIRE.autoCooldownMs instead of requiring individual presses.
  */
 export class Player extends Phaser.Physics.Arcade.Sprite {
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
@@ -33,6 +37,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   public alive = true;
   public armor = false;
+  /** When true, holding F repeats fireballs at the faster auto-fire rate. */
+  public autoFire = false;
   /** Set by PlayScene to direct projectiles into its fireballs group. */
   public onShootFireball?: (x: number, y: number, dir: 1 | -1) => void;
 
@@ -57,6 +63,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.wKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.W);
     this.aKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.A);
     this.dKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.D);
+  }
+
+  public getFacing(): 1 | -1 {
+    return this.facing;
   }
 
   public tick(time: number, deltaMs: number): void {
@@ -101,13 +111,12 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       this.isJumping = false;
     }
 
-    // Shoot fireballs (fire state only).
-    if (
-      this.size === 'fire' &&
-      Phaser.Input.Keyboard.JustDown(this.fireKey) &&
-      time - this.lastFireAt >= FIRE.cooldownMs &&
-      this.onShootFireball
-    ) {
+    // F: throw a carried shell, or shoot a fireball (fire state only; PlayScene decides).
+    // With auto-fire unlocked, holding F repeats at the faster rate.
+    const firePressed = Phaser.Input.Keyboard.JustDown(this.fireKey);
+    const fireWanted = this.autoFire ? this.fireKey.isDown : firePressed;
+    const cooldown = this.autoFire ? FIRE.autoCooldownMs : FIRE.cooldownMs;
+    if (fireWanted && time - this.lastFireAt >= cooldown && this.onShootFireball) {
       this.lastFireAt = time;
       this.onShootFireball(this.x + this.facing * 12, this.y, this.facing);
     }
@@ -152,6 +161,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /** Returns `true` if the player died from this hit. */
   public takeDamage(time: number): boolean {
     if (time < this.invulnUntil) return false;
+
+    // Any hit costs the rapid auto-fire ability.
+    this.autoFire = false;
 
     // Armor absorbs the hit without demoting power state.
     if (this.armor) {

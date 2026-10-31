@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TILE, WORLD_WIDTH, WORLD_HEIGHT, ARMOR, BOSS } from '../constants';
+import { TILE, WORLD_WIDTH, WORLD_HEIGHT, ARMOR, BOSS, FIRE } from '../constants';
 import { buildTextures } from '../textures';
 import { LEVELS, LevelData } from '../levels';
 import { tileCenter } from '../utils';
@@ -16,6 +16,7 @@ import { Bowser } from '../objects/Bowser';
 import { Wario } from '../objects/Wario';
 import { ThrowingKnife } from '../objects/ThrowingKnife';
 import { Bomb } from '../objects/Bomb';
+import { FireBar } from '../objects/FireBar';
 
 interface SolidData {
   type: 'ground' | 'brick' | 'pipe' | 'q' | 'used';
@@ -25,10 +26,28 @@ interface SolidData {
 export const HUD_KEY = 'hud';
 export const LEVEL_KEY = 'levelIndex';
 export const SIZE_KEY = 'playerSize';
+/** True while the player is in the level's underground bonus area. */
+export const BONUS_KEY = 'inBonus';
+/** Pipe column to climb out of when returning from the bonus area. */
+export const EMERGE_KEY = 'emergeCol';
+/** Level indices whose underground area has been finished; their entry pipe stays closed. */
+export const BONUS_DONE_KEY = 'bonusDone';
+/** Whether the player still holds a shield, carried between levels and bonus trips. */
+export const SHIELD_KEY = 'shield';
+export const AUTOFIRE_KEY = 'autoFire';
 
 export class PlayScene extends Phaser.Scene {
   private player!: Player;
   private solids!: Phaser.Physics.Arcade.StaticGroup;
+  private lava!: Phaser.Physics.Arcade.StaticGroup;
+  private fireBars: FireBar[] = [];
+  private heldShell?: Koopa;
+  private music?: Phaser.Sound.BaseSound;
+  private inBonus = false;
+  /** True while a pipe enter/exit animation is playing. */
+  private busy = false;
+  private downKey!: Phaser.Input.Keyboard.Key;
+  private sKey!: Phaser.Input.Keyboard.Key;
   private coins!: Phaser.Physics.Arcade.StaticGroup;
   private goombas!: Phaser.Physics.Arcade.Group;
   private koopas!: Phaser.Physics.Arcade.Group;
@@ -37,7 +56,7 @@ export class PlayScene extends Phaser.Scene {
   private fireballs!: Phaser.Physics.Arcade.Group;
   private bigFireballs!: Phaser.Physics.Arcade.Group;
   private warioProjectiles!: Phaser.Physics.Arcade.Group;
-  private flag!: Flag;
+  private flag?: Flag;
   private bowser?: Bowser;
   private wario?: Wario;
   private onPole = false;
@@ -45,7 +64,6 @@ export class PlayScene extends Phaser.Scene {
   private score = 0;
   private lives = 3;
   private coinsCollected = 0;
-  private armorCoins = 0;
   private levelCleared = false;
   private levelIndex = 0;
   private level!: LevelData;
@@ -56,6 +74,11 @@ export class PlayScene extends Phaser.Scene {
 
   preload(): void {
     if (!this.textures.exists('player-small')) buildTextures(this);
+    if (!this.cache.audio.exists('overworld')) this.load.audio('overworld', 'audio/overworld.wav');
+    if (!this.cache.audio.exists('scary')) this.load.audio('scary', 'audio/scary.wav');
+    if (!this.cache.audio.exists('underground')) {
+      this.load.audio('underground', 'audio/underground.wav');
+    }
   }
 
   create(): void {
@@ -63,20 +86,41 @@ export class PlayScene extends Phaser.Scene {
     this.score = (this.registry.get('score') as number | undefined) ?? 0;
     this.lives = (this.registry.get('lives') as number | undefined) ?? 3;
     this.coinsCollected = (this.registry.get('coins') as number | undefined) ?? 0;
-    this.armorCoins = (this.registry.get('armorCoins') as number | undefined) ?? 0;
     const persistedSize =
       (this.registry.get(SIZE_KEY) as PlayerSize | undefined) ?? 'small';
     this.levelCleared = false;
     this.bowser = undefined;
     this.wario = undefined;
-    this.level = LEVELS[this.levelIndex];
+    this.heldShell = undefined;
+    this.fireBars = [];
+    this.busy = false;
+    this.onPole = false;
+    const mainLevel = LEVELS[this.levelIndex];
+    this.inBonus = !!this.registry.get(BONUS_KEY) && !!mainLevel.bonusPipe;
+    this.level = this.inBonus ? mainLevel.bonusPipe!.level : mainLevel;
+    const emergeCol = this.registry.get(EMERGE_KEY) as number | undefined;
+    this.registry.remove(EMERGE_KEY);
+    this.downKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.DOWN);
+    this.sKey = this.input.keyboard!.addKey(Phaser.Input.Keyboard.KeyCodes.S);
 
     this.physics.world.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT + 600);
     this.cameras.main.setBounds(0, 0, WORLD_WIDTH, WORLD_HEIGHT);
-    this.cameras.main.setBackgroundColor('#5c94fc');
-    this.buildBackground();
+    this.cameras.main.setBackgroundColor(this.level.castle ? '#000000' : '#5c94fc');
+    if (!this.level.castle) this.buildBackground();
+
+    // Background music: overworld tracks on normal levels, the cave loop underground.
+    // Level 5 (index 4, the Wario level) gets the scary track.
+    const track = this.inBonus ? 'underground' : this.levelIndex === 4 ? 'scary' : 'overworld';
+    this.music = this.sound.add(track, { loop: true, volume: 0.35 });
+    this.music.play();
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.music?.stop();
+      this.music?.destroy();
+      this.music = undefined;
+    });
 
     this.solids = this.physics.add.staticGroup();
+    this.lava = this.physics.add.staticGroup();
     this.coins = this.physics.add.staticGroup();
     this.fireFlowers = this.physics.add.staticGroup();
     this.goombas = this.physics.add.group();
@@ -88,6 +132,7 @@ export class PlayScene extends Phaser.Scene {
 
     this.buildLevel();
     this.spawnPlayer(persistedSize);
+    if (emergeCol !== undefined) this.emergeFromPipe(emergeCol);
     this.wireCollisions();
 
     this.cameras.main.startFollow(this.player, true, 0.15, 0.15);
@@ -161,20 +206,39 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private buildLevel(): void {
+    const groundKey = this.level.castle ? 'tile-castle' : 'tile-ground';
+    const brickKey = this.level.castle ? 'tile-castle' : 'tile-brick';
     for (const span of this.level.groundSpans) {
       for (let c = span.start; c <= span.end; c++) {
-        this.addSolid(c, 15, 'tile-ground', 'ground');
-        this.addSolid(c, 16, 'tile-ground', 'ground');
+        this.addSolid(c, 15, groundKey, 'ground');
+        this.addSolid(c, 16, groundKey, 'ground');
       }
     }
+    // Once a level's underground area is finished, its entry pipe closes (plain pipe, no marker).
+    const entryOpen = !!this.level.bonusPipe && !this.bonusLocked();
     for (const pipe of this.level.pipes) {
+      // Open entrance pipes are purple with a lip and a marker arrow.
+      const isEntry = entryOpen && pipe.col === this.level.bonusPipe?.col;
       for (let i = 0; i < pipe.height; i++) {
-        this.addSolid(pipe.col, 14 - i, 'tile-pipe', 'pipe');
-        this.addSolid(pipe.col + 1, 14 - i, 'tile-pipe', 'pipe');
+        const isTop = i === pipe.height - 1;
+        const key = isEntry ? (isTop ? 'tile-pipe-entry-top' : 'tile-pipe-entry') : 'tile-pipe';
+        this.addSolid(pipe.col, 14 - i, key, 'pipe');
+        this.addSolid(pipe.col + 1, 14 - i, key, 'pipe');
       }
+      if (isEntry) this.addEntryMarker(pipe);
+    }
+    // Horizontal exit tube (bonus areas): two tiles tall, mouth on the left.
+    const exit = this.level.exitPipe;
+    if (exit) {
+      for (let c = exit.col; c < exit.col + exit.length; c++) {
+        const key = c === exit.col ? 'tile-pipe-side-lip' : 'tile-pipe-side-body';
+        this.addSolid(c, 13, key, 'pipe');
+        this.addSolid(c, 14, key, 'pipe');
+      }
+      this.addExitMarker(exit);
     }
     for (const b of this.level.bricks) {
-      this.addSolid(b.col, b.row, 'tile-brick', 'brick');
+      this.addSolid(b.col, b.row, brickKey, 'brick');
     }
     for (const q of this.level.qBlocks) {
       const tile = this.addSolid(q.col, q.row, 'tile-question', 'q');
@@ -220,8 +284,36 @@ export class PlayScene extends Phaser.Scene {
       );
     }
 
-    const fp = tileCenter(this.level.flagCol, 15);
-    this.flag = new Flag(this, fp.x, fp.y);
+    this.buildHazards();
+    if (this.level.flagCol >= 0) {
+      const fp = tileCenter(this.level.flagCol, 15);
+      this.flag = new Flag(this, fp.x, fp.y);
+    }
+  }
+
+  /** Lava fills every gap between ground spans; fire bars hang off pivot blocks. */
+  private buildHazards(): void {
+    if (this.level.castle) {
+      const spans = [...this.level.groundSpans].sort((a, b) => a.start - b.start);
+      for (let i = 0; i < spans.length - 1; i++) {
+        for (let col = spans[i].end + 1; col < spans[i + 1].start; col++) {
+          for (const row of [15, 16]) {
+            const p = tileCenter(col, row);
+            this.lava.create(p.x, p.y, 'tile-lava');
+          }
+        }
+      }
+    }
+    const pivots = new Set<string>();
+    for (const fb of this.level.fireBars ?? []) {
+      const key = `${fb.col},${fb.row}`;
+      if (!pivots.has(key)) {
+        pivots.add(key);
+        this.addSolid(fb.col, fb.row, 'tile-firebar', 'brick');
+      }
+      const c = tileCenter(fb.col, fb.row);
+      this.fireBars.push(new FireBar(this, c.x, c.y, fb.length, fb.speed, fb.start ?? 0));
+    }
   }
 
   private addSolid(
@@ -242,7 +334,8 @@ export class PlayScene extends Phaser.Scene {
     this.player = new Player(this, p.x, p.y);
     if (persistedSize === 'big') this.player.powerUp('mushroom');
     if (persistedSize === 'fire') this.player.powerUp('fire');
-    if (this.armorCoins >= ARMOR.coinThreshold) this.player.grantArmor();
+    if (this.registry.get(SHIELD_KEY)) this.player.grantArmor();
+    this.player.autoFire = !!this.registry.get(AUTOFIRE_KEY);
     this.player.onShootFireball = (x, y, dir) => this.shootFireball(x, y, dir);
   }
 
@@ -277,24 +370,26 @@ export class PlayScene extends Phaser.Scene {
     );
     this.physics.add.overlap(this.player, this.koopas, (_p, kObj) => {
       const k = kObj as Koopa;
-      if (!this.player.alive) return;
-      // Stationary shell — kick it, no damage.
+      if (!this.player.alive || k.state === 'held') return;
+      if (this.time.now < k.safeUntil) return;
+      // Touching a stationary shell picks it up (F throws it); a second shell gets kicked.
       if (k.state === 'shell') {
-        k.kick(this.player.x);
+        if (this.heldShell) {
+          k.kick(this.player.x);
+        } else {
+          k.pickUp();
+          this.heldShell = k;
+        }
         return;
       }
       this.handlePlayerKoopa(k);
     });
+
     this.physics.add.overlap(this.player, this.coins, (_p, coin) => {
       (coin as Coin).destroy();
       this.coinsCollected += 1;
       this.addScore(50);
-      // Coins only count toward armor while you don't already have it; losing
-      // armor resets this progress so you must collect another full set.
-      if (!this.player.armor) {
-        this.armorCoins += 1;
-        if (this.armorCoins >= ARMOR.coinThreshold) this.player.grantArmor();
-      }
+      this.onCoinCollected();
     });
     this.physics.add.overlap(this.player, this.mushrooms, (_p, m) => {
       (m as Mushroom).destroy();
@@ -375,8 +470,8 @@ export class PlayScene extends Phaser.Scene {
           const fb = fbObj as Fireball;
           fb.destroy();
           if (this.wario!.hit()) {
+            // Wario is beaten, but the level still ends at the flag pole.
             this.addScore(8000);
-            this.completeLevel();
           } else {
             this.addScore(100);
             this.pushHud();
@@ -391,8 +486,8 @@ export class PlayScene extends Phaser.Scene {
         if (pBody.velocity.y > 0 && this.player.y < w.y - 16) {
           this.player.bounce();
           if (w.hit()) {
+            // Wario is beaten, but the level still ends at the flag pole.
             this.addScore(8000);
-            this.completeLevel();
           } else {
             this.pushHud();
           }
@@ -413,16 +508,29 @@ export class PlayScene extends Phaser.Scene {
       }
     });
 
+    // Lava is instant death for the player and destroys anything else that falls in.
+    this.physics.add.overlap(this.player, this.lava, () => {
+      if (!this.player.alive) return;
+      this.player.die();
+      this.handlePlayerDeath();
+    });
+    const burn = (obj: unknown) => (obj as Phaser.GameObjects.GameObject).destroy();
+    this.physics.add.overlap(this.goombas, this.lava, burn);
+    this.physics.add.overlap(this.koopas, this.lava, burn);
+    this.physics.add.overlap(this.mushrooms, this.lava, burn);
+
     // BigFireballs hurt the player.
     this.physics.add.overlap(this.player, this.bigFireballs, (_p, bfb) => {
       (bfb as BigFireball).destroy();
       this.damagePlayer();
     });
 
-    this.physics.add.overlap(this.player, this.flag, () => this.startPoleSequence());
+    if (this.flag) this.physics.add.overlap(this.player, this.flag, () => this.startPoleSequence());
   }
 
   private startPoleSequence(): void {
+    const flag = this.flag;
+    if (!flag) return;
     if (this.levelCleared) return;
     if (this.bossAlive()) return;
     if (this.onPole) return;
@@ -434,7 +542,7 @@ export class PlayScene extends Phaser.Scene {
     body.setAccelerationX(0);
     body.setAllowGravity(false);
     // Position player at pole (slightly to the left so sprite overlaps nicely)
-    this.player.x = this.flag.x - 8;
+    this.player.x = flag.x - 8;
 
     // Slide down to just above the ground (row 14 is ground surface center)
     const groundPos = tileCenter(this.level.flagCol, 14);
@@ -452,7 +560,7 @@ export class PlayScene extends Phaser.Scene {
         // restore physics and complete level
         body.setAllowGravity(true);
         // make sure player is positioned at base of pole
-        this.player.x = this.flag.x - 8;
+        this.player.x = flag.x - 8;
         this.onPole = false;
         this.completeLevel();
       }
@@ -482,12 +590,34 @@ export class PlayScene extends Phaser.Scene {
     }
   }
 
+  /** Shield every ARMOR.coinThreshold total coins; rapid auto-fire at FIRE.autoFireCoins. */
+  private onCoinCollected(): void {
+    const total = this.coinsCollected;
+    if (total % ARMOR.coinThreshold === 0) {
+      const alreadyShielded = this.player.armor;
+      this.player.grantArmor();
+      if (!alreadyShielded) {
+        this.showToast(`${total} COINS!  SHIELD ACQUIRED`, 2400);
+      }
+    }
+    if (total === FIRE.autoFireCoins) {
+      this.player.autoFire = true;
+      this.showToast('AUTO-FIRE!  Hold  F  for rapid fireballs', 3200);
+    }
+  }
+
   private spawnCoin(x: number, y: number): void {
     const coin = new Coin(this, x, y);
     this.coins.add(coin);
   }
 
   private shootFireball(x: number, y: number, dir: 1 | -1): void {
+    // F throws a carried shell first; otherwise it shoots a fireball in fire form.
+    if (this.heldShell) {
+      this.releaseShell();
+      return;
+    }
+    if (!this.player.isFire()) return;
     const fb = new Fireball(this, x, y, dir);
     this.fireballs.add(fb);
     // Adding to a group can reset the body — re-apply launch velocity.
@@ -561,13 +691,7 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private damagePlayer(): void {
-    const hadArmor = this.player.armor;
     const died = this.player.takeDamage(this.time.now);
-    // Losing armor resets the progress toward the next armor.
-    if (hadArmor && !this.player.armor) {
-      this.armorCoins = 0;
-      this.registry.set('armorCoins', 0);
-    }
     this.pushHud();
     if (died) this.handlePlayerDeath();
   }
@@ -605,6 +729,8 @@ export class PlayScene extends Phaser.Scene {
 
   private handlePlayerDeath(): void {
     this.lives -= 1;
+    // Dying in the bonus area restarts the main stage.
+    this.registry.set(BONUS_KEY, false);
     this.pushHud();
     this.cameras.main.shake(250, 0.01);
     this.time.delayedCall(1200, () => {
@@ -616,7 +742,9 @@ export class PlayScene extends Phaser.Scene {
         this.registry.set('score', this.score);
         this.registry.set('lives', this.lives);
         this.registry.set('coins', this.coinsCollected);
-        this.registry.set('armorCoins', this.armorCoins);
+        // Death costs the shield, auto-fire, and one power level.
+        this.registry.set(SHIELD_KEY, false);
+        this.registry.set(AUTOFIRE_KEY, false);
         // Lose one power level on death (small → restart, big/fire → big).
         // Persisting fire across death would be too forgiving; persist big.
         const downSize: PlayerSize = this.playerPower() === 'fire' ? 'big' : 'small';
@@ -644,7 +772,8 @@ export class PlayScene extends Phaser.Scene {
         this.registry.set('score', this.score);
         this.registry.set('lives', this.lives);
         this.registry.set('coins', this.coinsCollected);
-        this.registry.set('armorCoins', this.armorCoins);
+        this.registry.set(SHIELD_KEY, this.player.armor);
+        this.registry.set(AUTOFIRE_KEY, this.player.autoFire);
         this.registry.set(SIZE_KEY, this.playerPower());
         this.scene.restart();
       }
@@ -655,9 +784,148 @@ export class PlayScene extends Phaser.Scene {
     this.registry.set('score', 0);
     this.registry.set('lives', 3);
     this.registry.set('coins', 0);
-    this.registry.set('armorCoins', 0);
+    this.registry.set(SHIELD_KEY, false);
+    this.registry.set(AUTOFIRE_KEY, false);
     this.registry.set(LEVEL_KEY, 0);
     this.registry.set(SIZE_KEY, 'small');
+    this.registry.set(BONUS_KEY, false);
+    this.registry.set(BONUS_DONE_KEY, []);
+  }
+
+  private persistProgress(): void {
+    this.registry.set('score', this.score);
+    this.registry.set('lives', this.lives);
+    this.registry.set('coins', this.coinsCollected);
+    this.registry.set(SHIELD_KEY, this.player.armor);
+    this.registry.set(AUTOFIRE_KEY, this.player.autoFire);
+    this.registry.set(SIZE_KEY, this.playerPower());
+  }
+
+  /** Press DOWN on the bonus pipe (or the bonus area's exit pipe) to travel through it. */
+  private tryEnterPipe(): void {
+    if (this.inBonus || this.bonusLocked()) return;
+    const entryCol = this.level.bonusPipe?.col;
+    if (entryCol === undefined) return;
+    const pipe = this.level.pipes.find((p) => p.col === entryCol);
+    if (!pipe) return;
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const topY = (15 - pipe.height) * TILE;
+    const centerX = (pipe.col + 1) * TILE;
+    if (!body.blocked.down || Math.abs(this.player.x - centerX) > 24) return;
+    if (Math.abs(body.bottom - topY) > 4) return;
+
+    this.busy = true;
+    body.setVelocity(0, 0);
+    body.setAcceleration(0, 0);
+    body.enable = false;
+    this.player.setDepth(-1); // slide behind the pipe tiles
+    this.player.setX(centerX);
+    this.tweens.add({
+      targets: this.player,
+      y: this.player.y + this.player.displayHeight + 4,
+      duration: 500,
+      onComplete: () => {
+        this.persistProgress();
+        this.registry.set(BONUS_KEY, true);
+        this.scene.restart();
+      }
+    });
+  }
+
+  /** Walking right into the bonus area's exit tube takes the player back to the main stage. */
+  private tryExitBonus(): void {
+    const exit = this.level.exitPipe;
+    if (!exit) return;
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    const mouthX = exit.col * TILE;
+    const tubeTop = 13 * TILE;
+    // Pressed against the mouth at tube height (not just standing beside it).
+    if (!body.blocked.right || Math.abs(body.right - mouthX) > 2 || body.bottom <= tubeTop) return;
+
+    this.busy = true;
+    body.setVelocity(0, 0);
+    body.setAcceleration(0, 0);
+    body.enable = false;
+    this.player.setDepth(-1); // slide behind the tube
+    this.tweens.add({
+      targets: this.player,
+      x: this.player.x + TILE * 2,
+      duration: 500,
+      onComplete: () => {
+        this.persistProgress();
+        const done = (this.registry.get(BONUS_DONE_KEY) as number[] | undefined) ?? [];
+        this.registry.set(BONUS_DONE_KEY, [...done, this.levelIndex]);
+        this.registry.set(BONUS_KEY, false);
+        this.registry.set(EMERGE_KEY, LEVELS[this.levelIndex].bonusPipe!.returnCol);
+        this.scene.restart();
+      }
+    });
+  }
+
+  /** True once this level's underground area has been finished, so its entry pipe stays closed. */
+  private bonusLocked(): boolean {
+    const done = (this.registry.get(BONUS_DONE_KEY) as number[] | undefined) ?? [];
+    return done.includes(this.levelIndex);
+  }
+
+  /** Bobbing right-arrow above the exit tube so the way out is easy to read. */
+  private addExitMarker(exit: { col: number; length: number }): void {
+    const arrow = this.add.image((exit.col + 1) * TILE, 13 * TILE - 22, 'arrow-right').setDepth(6);
+    this.tweens.add({
+      targets: arrow,
+      x: arrow.x + 6,
+      duration: 450,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+  }
+
+  /** Bobbing down-arrow above an entrance pipe so the DOWN press is easy to spot. */
+  private addEntryMarker(pipe: { col: number; height: number }): void {
+    const topY = (15 - pipe.height) * TILE;
+    const centerX = (pipe.col + 1) * TILE;
+    const arrow = this.add.image(centerX, topY - 22, 'arrow-down').setDepth(6);
+    this.tweens.add({
+      targets: arrow,
+      y: arrow.y + 6,
+      duration: 450,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+  }
+
+  /** Rise out of the given pipe at the start of the level. */
+  private emergeFromPipe(col: number): void {
+    const pipe = this.level.pipes.find((p) => p.col === col);
+    if (!pipe) return;
+    const finalY = (15 - pipe.height) * TILE - this.player.displayHeight / 2 - 1;
+    const body = this.player.body as Phaser.Physics.Arcade.Body;
+    this.busy = true;
+    body.enable = false;
+    this.player.setDepth(-1);
+    this.player.setPosition((pipe.col + 1) * TILE, finalY + this.player.displayHeight);
+    this.tweens.add({
+      targets: this.player,
+      y: finalY,
+      duration: 600,
+      onComplete: () => {
+        this.player.setDepth(0);
+        body.enable = true;
+        body.reset(this.player.x, this.player.y);
+        this.busy = false;
+      }
+    });
+  }
+
+  /** Throw the carried shell (if any) in the direction the player is facing. */
+  private releaseShell(): void {
+    const k = this.heldShell;
+    this.heldShell = undefined;
+    if (!k || !k.active) return;
+    const dir = this.player.getFacing();
+    k.throwShell(dir, this.player.x + dir * 20, this.player.y + 4);
   }
 
   /** Brief on-screen message anchored to the camera, used for tutorials. */
@@ -692,7 +960,36 @@ export class PlayScene extends Phaser.Scene {
   }
 
   update(time: number, delta: number): void {
-    this.player.tick(time, delta);
+    if (!this.busy) this.player.tick(time, delta);
+
+    if (
+      !this.busy &&
+      this.player.alive &&
+      (Phaser.Input.Keyboard.JustDown(this.downKey) || Phaser.Input.Keyboard.JustDown(this.sKey))
+    ) {
+      this.tryEnterPipe();
+    }
+
+    if (!this.busy && this.inBonus && this.player.alive) this.tryExitBonus();
+
+    // Carried shell follows the player; F throws it (see shootFireball).
+    if (this.heldShell) {
+      const k = this.heldShell;
+      if (!k.active || !this.player.alive) {
+        this.heldShell = undefined;
+      } else {
+        k.setPosition(this.player.x + this.player.getFacing() * 18, this.player.y + 4);
+      }
+    }
+
+    if (this.fireBars.length) {
+      const b = this.player.body as Phaser.Physics.Arcade.Body;
+      const rect = new Phaser.Geom.Rectangle(b.x, b.y, b.width, b.height);
+      for (const bar of this.fireBars) {
+        bar.tick(delta);
+        if (this.player.alive && !this.busy && bar.hits(rect)) this.damagePlayer();
+      }
+    }
 
     if (this.player.alive && this.player.y > WORLD_HEIGHT + 32) {
       this.player.die();

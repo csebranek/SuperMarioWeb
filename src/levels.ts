@@ -4,6 +4,14 @@ export interface QBlock { col: number; row: number; contents: 'coin' | 'mushroom
 export interface Tile { col: number; row: number; }
 export interface Pipe { col: number; height: number; }
 export interface GroundSpan { start: number; end: number; }
+/** Rotating bar of fireballs. (col,row) is the pivot block; `speed` is deg/sec (negative = counter-clockwise). */
+export interface FireBarData {
+  col: number;
+  row: number;
+  length: number;
+  speed: number;
+  start?: number;
+}
 
 export interface LevelData {
   name: string;
@@ -17,11 +25,81 @@ export interface LevelData {
   fireFlowers?: Tile[];
   bowser?: { col: number; hp?: number };
   wario?: { col: number; hp?: number };
+  /** Castle/underground look: grey bricks, black sky, lava fills every gap in the ground. */
+  castle?: boolean;
+  fireBars?: FireBarData[];
+  /** Pipe (col) the player can enter with DOWN to reach a bonus area; they emerge from `returnCol`. */
+  bonusPipe?: { col: number; returnCol: number; level: LevelData };
+  /** Horizontal exit tube in a bonus area: the mouth faces left, so run right into it to leave. */
+  exitPipe?: { col: number; length: number };
+  /** Column of the end-of-level flag, or -1 for no flag (bonus areas). */
   flagCol: number;
   playerStart: { col: number; row: number };
 }
 
 const W = WORLD.cols - 1; // rightmost column index
+
+const tileRow = (row: number, start: number, end: number): Tile[] => {
+  const out: Tile[] = [];
+  for (let col = start; col <= end; col++) out.push({ col, row });
+  return out;
+};
+
+/**
+ * Underground lava gauntlet reached from levels 1 and 6. Lava fills every gap in the
+ * floor; rotating fire bars guard each jump.
+ */
+const BONUS_END = 100;
+const BONUS_PLATFORMS: GroundSpan[] = [
+  { start: 0, end: 12 },
+  { start: 17, end: 24 },
+  { start: 29, end: 36 },
+  { start: 41, end: 48 },
+  { start: 53, end: 60 },
+  { start: 65, end: 72 },
+  { start: 77, end: 84 },
+  { start: 89, end: BONUS_END }
+];
+const BONUS_GAPS = [[13, 16], [25, 28], [37, 40], [49, 52], [61, 64], [73, 76], [85, 88]];
+const BONUS_LEVEL: LevelData = {
+  name: 'Underground Bonus',
+  castle: true,
+  groundSpans: BONUS_PLATFORMS,
+  pipes: [],
+  bricks: [
+    // Ceiling and end walls.
+    ...tileRow(0, 0, BONUS_END + 1), ...tileRow(1, 0, BONUS_END + 1), ...tileRow(2, 0, BONUS_END + 1),
+    ...[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14].flatMap((row) => [
+      { col: 0, row }, { col: BONUS_END + 1, row }
+    ]),
+    // Low ledges holding extra coins.
+    ...tileRow(12, 19, 22), ...tileRow(12, 43, 46)
+  ],
+  qBlocks: [],
+  coins: [
+    // Start platform + each landing (at walking height, so running through collects them).
+    ...[4, 6, 8, 10].map((col) => ({ col, row: 14 })),
+    ...[19, 21, 23, 31, 33, 35, 43, 45, 47, 55, 57, 59, 67, 69, 71, 79, 81, 83, 91, 93].map((col) => ({ col, row: 14 })),
+    // Coins hanging in the middle of each gap.
+    ...BONUS_GAPS.flatMap(([a]) => [{ col: a + 1, row: 13 }, { col: a + 2, row: 13 }]),
+    // Ledge coins.
+    ...tileRow(11, 19, 22), ...tileRow(11, 43, 46)
+  ],
+  goombas: [21, 45],
+  koopas: [70],
+  fireBars: [
+    { col: 15, row: 6, length: 7, speed: 70 },
+    { col: 26, row: 9, length: 8, speed: -80 },
+    { col: 33, row: 14, length: 3, speed: 90 },
+    { col: 38, row: 10, length: 7, speed: 90 },
+    { col: 50, row: 9, length: 8, speed: -90 },
+    { col: 57, row: 14, length: 3, speed: -90 },
+    { col: 62, row: 10, length: 6, speed: 100 }
+  ],
+  exitPipe: { col: 96, length: 4 },
+  flagCol: -1,
+  playerStart: { col: 2, row: 14 }
+};
 
 /**
  * 11 hand-crafted levels, each progressively harder.
@@ -57,6 +135,8 @@ export const LEVELS: LevelData[] = [
     goombas: [25, 45, 55, 75],
     koopas: [],
     fireFlowers: [{ col: 15, row: 14 }],
+    // Stand on the col-22 pipe and press DOWN; you come back out of the col-28 pipe.
+    bonusPipe: { col: 22, returnCol: 28, level: BONUS_LEVEL },
     flagCol: 95,
     playerStart: { col: 2, row: 14 }
   },
@@ -121,7 +201,11 @@ export const LEVELS: LevelData[] = [
   // 4 — staircases up and down.
   {
     name: '1-4 Staircase Stomp',
-    groundSpans: [{ start: 0, end: W }],
+    // Pit between the up and down staircases: falling in is fatal.
+    groundSpans: [
+      { start: 0, end: 33 },
+      { start: 40, end: W }
+    ],
     pipes: [{ col: 18, height: 2 }],
     bricks: [
       // up staircase
@@ -179,6 +263,8 @@ export const LEVELS: LevelData[] = [
     ],
     goombas: [10, 28, 50],
     koopas: [40, 65],
+    // One early, one right before the boss arena.
+    fireFlowers: [{ col: 8, row: 14 }, { col: 76, row: 14 }],
     wario: { col: 82 },
     flagCol: 95,
     playerStart: { col: 2, row: 14 }
@@ -206,6 +292,8 @@ export const LEVELS: LevelData[] = [
     ],
     goombas: [8, 22, 38, 50, 65, 78],
     koopas: [46, 84],
+    // Stand on the col-34 pipe and press DOWN; you come back out of the col-52 pipe.
+    bonusPipe: { col: 34, returnCol: 52, level: BONUS_LEVEL },
     flagCol: 95,
     playerStart: { col: 2, row: 14 }
   },

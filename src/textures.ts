@@ -65,6 +65,92 @@ export function buildTextures(scene: Phaser.Scene): void {
     g.destroy();
   }
 
+  // Entrance pipe (purple warp pipe): body segment.
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xa64bd0, 1);
+    g.fillRect(0, 0, TILE, TILE);
+    g.fillStyle(0xe0b3f5, 1);
+    g.fillRect(4, 0, 5, TILE);
+    g.fillStyle(0x6a2a8a, 1);
+    g.fillRect(TILE - 8, 0, 4, TILE);
+    g.lineStyle(2, 0x3b145a, 1);
+    g.strokeRect(0, 0, TILE, TILE);
+    g.generateTexture('tile-pipe-entry', TILE, TILE);
+    g.destroy();
+  }
+
+  // Entrance pipe: top segment with a bright lip so it reads as a pipe mouth.
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xa64bd0, 1);
+    g.fillRect(0, 0, TILE, TILE);
+    g.fillStyle(0xe0b3f5, 1);
+    g.fillRect(0, 0, TILE, 8);
+    g.fillStyle(0x6a2a8a, 1);
+    g.fillRect(0, 8, TILE, 3);
+    g.lineStyle(2, 0x3b145a, 1);
+    g.strokeRect(0, 0, TILE, TILE);
+    g.generateTexture('tile-pipe-entry-top', TILE, TILE);
+    g.destroy();
+  }
+
+  // Yellow down-arrow that bobs above entrance pipes.
+  {
+    const w = 18;
+    const h = 14;
+    const g = scene.add.graphics();
+    g.fillStyle(0xffe14d, 1);
+    g.fillTriangle(0, 0, w, 0, w / 2, h);
+    g.lineStyle(2, 0x000000, 1);
+    g.strokeTriangle(0, 0, w, 0, w / 2, h);
+    g.generateTexture('arrow-down', w, h);
+    g.destroy();
+  }
+
+  // Horizontal exit tube: mouth segment (left edge, bright rim facing the player).
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xa64bd0, 1);
+    g.fillRect(0, 0, TILE, TILE);
+    g.fillStyle(0xe0b3f5, 1);
+    g.fillRect(0, 0, 8, TILE);
+    g.fillStyle(0x6a2a8a, 1);
+    g.fillRect(8, 0, 3, TILE);
+    g.lineStyle(2, 0x3b145a, 1);
+    g.strokeRect(0, 0, TILE, TILE);
+    g.generateTexture('tile-pipe-side-lip', TILE, TILE);
+    g.destroy();
+  }
+
+  // Horizontal exit tube: body segment with a highlight along the top.
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(0xa64bd0, 1);
+    g.fillRect(0, 0, TILE, TILE);
+    g.fillStyle(0xe0b3f5, 1);
+    g.fillRect(0, 4, TILE, 5);
+    g.fillStyle(0x6a2a8a, 1);
+    g.fillRect(0, TILE - 7, TILE, 4);
+    g.lineStyle(2, 0x3b145a, 1);
+    g.strokeRect(0, 0, TILE, TILE);
+    g.generateTexture('tile-pipe-side-body', TILE, TILE);
+    g.destroy();
+  }
+
+  // Yellow right-arrow that bobs above the horizontal exit tube.
+  {
+    const w = 18;
+    const h = 14;
+    const g = scene.add.graphics();
+    g.fillStyle(0xffe14d, 1);
+    g.fillTriangle(0, 0, 0, h, w, h / 2);
+    g.lineStyle(2, 0x000000, 1);
+    g.strokeTriangle(0, 0, 0, h, w, h / 2);
+    g.generateTexture('arrow-right', w, h);
+    g.destroy();
+  }
+
   // Question block (active).
   {
     const g = scene.add.graphics();
@@ -89,6 +175,67 @@ export function buildTextures(scene: Phaser.Scene): void {
 
   // Used (spent) block.
   rect('tile-used', TILE, TILE, COLORS.questionUsed, 0x000000);
+
+  // Castle brick (grey, underground/bonus areas).
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(COLORS.castle, 1);
+    g.fillRect(0, 0, TILE, TILE);
+    g.fillStyle(COLORS.castleLight, 1);
+    g.fillRect(0, 0, TILE, 2);
+    g.fillStyle(COLORS.castleDark, 1);
+    g.fillRect(0, TILE - 2, TILE, 2);
+    g.lineStyle(2, COLORS.castleDark, 1);
+    g.strokeRect(0, 0, TILE, TILE);
+    g.lineBetween(0, TILE / 2, TILE, TILE / 2);
+    g.lineBetween(TILE / 2, 0, TILE / 2, TILE / 2);
+    g.lineBetween(TILE / 4, TILE / 2, TILE / 4, TILE);
+    g.lineBetween((TILE * 3) / 4, TILE / 2, (TILE * 3) / 4, TILE);
+    g.generateTexture('tile-castle', TILE, TILE);
+    g.destroy();
+  }
+
+  // Fire bar pivot block.
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(COLORS.firebarBlock, 1);
+    g.fillRect(0, 0, TILE, TILE);
+    g.lineStyle(2, 0x3a1f08, 1);
+    g.strokeRect(1, 1, TILE - 2, TILE - 2);
+    g.fillStyle(0x3a1f08, 1);
+    g.fillRect(4, 4, 3, 3);
+    g.fillRect(TILE - 7, 4, 3, 3);
+    g.fillRect(4, TILE - 7, 3, 3);
+    g.fillRect(TILE - 7, TILE - 7, 3, 3);
+    g.generateTexture('tile-firebar', TILE, TILE);
+    g.destroy();
+  }
+
+  // Lava.
+  {
+    const g = scene.add.graphics();
+    g.fillStyle(COLORS.lava, 1);
+    g.fillRect(0, 0, TILE, TILE);
+    g.fillStyle(COLORS.lavaGlow, 1);
+    g.fillRect(0, 0, TILE, 6);
+    g.fillCircle(8, 12, 4);
+    g.fillCircle(22, 20, 5);
+    g.fillCircle(14, 28, 3);
+    g.generateTexture('tile-lava', TILE, TILE);
+    g.destroy();
+  }
+
+  // Fire bar segment.
+  {
+    const s = 14;
+    const g = scene.add.graphics();
+    g.fillStyle(COLORS.fireSegment, 1);
+    g.fillCircle(s / 2, s / 2, s / 2);
+    g.fillStyle(0xfff067, 1);
+    g.fillCircle(s / 2, s / 2, s / 2 - 3);
+    g.generateTexture('fire-segment', s, s);
+    g.destroy();
+  }
 
   // --- Background scenery (parallax, non-colliding) ------------------------
 
