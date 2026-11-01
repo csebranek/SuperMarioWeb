@@ -1,5 +1,7 @@
 # Super Mario Web — Build & Deploy
 
+Play the game: [chadsebranek.com/projects/super-mario](https://chadsebranek.com/projects/super-mario/)
+
 Very short guide for running locally and deploying to an Apache site at `/super-mario`.
 
 Local development
