@@ -9,6 +9,26 @@ import { TILE, COLORS } from './constants';
  * Once real sprite sheets are available, just `load.spritesheet(...)` in the
  * scene's preload and remove the corresponding entry from this file.
  */
+/** Draws a goomba body in the given color as texture `key` (40x36, about 1.4x the original size). */
+function drawGoomba(scene: Phaser.Scene, key: string, color: number): void {
+  const w = 40;
+  const h = 36;
+  const g = scene.add.graphics();
+  g.fillStyle(color, 1);
+  g.fillRoundedRect(0, 0, w, h, 8);
+  g.fillStyle(0xffffff, 1);
+  g.fillRect(8, 11, 6, 7);
+  g.fillRect(w - 14, 11, 6, 7);
+  g.fillStyle(0x000000, 1);
+  g.fillRect(9, 12, 3, 4);
+  g.fillRect(w - 13, 12, 3, 4);
+  g.fillStyle(0x4a2511, 1);
+  g.fillRect(6, h - 8, 8, 8);
+  g.fillRect(w - 14, h - 8, 8, 8);
+  g.generateTexture(key, w, h);
+  g.destroy();
+}
+
 export function buildTextures(scene: Phaser.Scene): void {
   // Helper to draw a rectangle texture with an outline.
   const rect = (key: string, w: number, h: number, fill: number, outline?: number) => {
@@ -292,6 +312,32 @@ export function buildTextures(scene: Phaser.Scene): void {
 
   // --- Entities ------------------------------------------------------------
 
+  // Piranha plant (28x40): two frames, jaws shut and jaws open.
+  for (const open of [false, true]) {
+    const g = scene.add.graphics();
+    // Stem and leaves.
+    g.fillStyle(0x2e9e3e, 1);
+    g.fillRect(11, 22, 6, 18);
+    g.fillEllipse(7, 30, 12, 7);
+    g.fillEllipse(21, 30, 12, 7);
+    // Head with spots.
+    g.fillStyle(0xd8261a, 1);
+    g.fillCircle(14, 12, 10);
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(10, 10, 2);
+    g.fillCircle(18, 14, 2);
+    if (open) {
+      // Open mouth: dark gap at the top of the head with white teeth.
+      g.fillStyle(0x1a0606, 1);
+      g.fillEllipse(14, 4, 16, 8);
+      g.fillStyle(0xffffff, 1);
+      g.fillTriangle(7, 4, 10, 4, 8.5, 9);
+      g.fillTriangle(18, 4, 21, 4, 19.5, 9);
+    }
+    g.generateTexture(open ? 'piranha-open' : 'piranha-shut', 28, 40);
+    g.destroy();
+  }
+
   // Small player (16x24 hit, drawn 20x28).
   // A cap-brim + single eye toward the right edge make the default (un-
   // flipped) orientation read as "facing right"; Player.ts mirrors this
@@ -327,29 +373,13 @@ export function buildTextures(scene: Phaser.Scene): void {
     g.destroy();
   }
 
-  // Goomba.
-  {
-    const w = 28;
-    const h = 26;
-    const g = scene.add.graphics();
-    g.fillStyle(COLORS.goomba, 1);
-    g.fillRoundedRect(0, 0, w, h, 6);
-    g.fillStyle(0xffffff, 1);
-    g.fillRect(6, 8, 4, 5);
-    g.fillRect(w - 10, 8, 4, 5);
-    g.fillStyle(0x000000, 1);
-    g.fillRect(7, 9, 2, 3);
-    g.fillRect(w - 9, 9, 2, 3);
-    g.fillStyle(0x4a2511, 1);
-    g.fillRect(4, h - 6, 6, 6);
-    g.fillRect(w - 10, h - 6, 6, 6);
-    g.generateTexture('goomba', w, h);
-    g.destroy();
-  }
+  // Goombas: brown on normal levels, purple (two hits) on the 2-x levels.
+  drawGoomba(scene, 'goomba', COLORS.goomba);
+  drawGoomba(scene, 'goomba-purple', COLORS.goombaPurple);
 
   // Squished goomba (for death animation, brief).
   {
-    const w = 28;
+    const w = 40;
     const h = 10;
     const g = scene.add.graphics();
     g.fillStyle(COLORS.goomba, 1);
@@ -717,6 +747,64 @@ export function buildTextures(scene: Phaser.Scene): void {
     g.fillTriangle(W / 2 + 4, 31, W / 2 + 12, 31, W / 2 + 8, 37);
 
     g.generateTexture('wario', W, H);
+    g.destroy();
+  }
+
+  // --- Princess Peach (finale) --------------------------------------------
+  // Blonde hair, gold crown, pink dress.
+  {
+    const W = 28;
+    const H = 44;
+    const g = scene.add.graphics();
+    // Hair back.
+    g.fillStyle(0xffd84a, 1);
+    g.fillCircle(W / 2, 9, 7.5);
+    g.fillRect(W / 2 - 8, 9, 3, 12);
+    g.fillRect(W / 2 + 5, 9, 3, 12);
+    // Skirt.
+    g.fillStyle(0xff6fb0, 1);
+    g.fillTriangle(W / 2, 20, 3, H - 2, W - 3, H - 2);
+    // Bodice.
+    g.fillStyle(0xff4f9a, 1);
+    g.fillRoundedRect(8, 16, W - 16, 12, 4);
+    // Face.
+    g.fillStyle(0xfde0c8, 1);
+    g.fillCircle(W / 2, 11, 6);
+    // Eyes and smile.
+    g.fillStyle(0x2a2a2a, 1);
+    g.fillRect(10, 11, 2, 3);
+    g.fillRect(W - 12, 11, 2, 3);
+    g.fillStyle(0xd9466b, 1);
+    g.fillRect(12, 15, 4, 2);
+    // Gold crown.
+    g.fillStyle(0xffe066, 1);
+    g.fillRect(W / 2 - 5, 3, 10, 3);
+    g.fillTriangle(W / 2 - 5, 3, W / 2 - 4, 0, W / 2 - 3, 3);
+    g.fillTriangle(W / 2 - 1, 3, W / 2, 0, W / 2 + 1, 3);
+    g.fillTriangle(W / 2 + 3, 3, W / 2 + 4, 0, W / 2 + 5, 3);
+    g.generateTexture('princess', W, H);
+    g.destroy();
+  }
+
+  // --- Princess cage (finale) ---------------------------------------------
+  {
+    const W = 72;
+    const H = 96;
+    const g = scene.add.graphics();
+    // Base and roof.
+    g.fillStyle(0x6b6b75, 1);
+    g.fillRect(0, H - 8, W, 8);
+    g.fillRoundedRect(0, 0, W, 8, 3);
+    // Vertical bars.
+    g.fillStyle(0xb8b8c8, 1);
+    for (let k = -3; k <= 3; k++) {
+      const cx = W / 2 + k * 10;
+      g.fillRect(cx - 1.5, 6, 3, H - 14);
+    }
+    // Gold lock on the front bar.
+    g.fillStyle(0xffd54a, 1);
+    g.fillCircle(W / 2, H / 2, 4);
+    g.generateTexture('cage', W, H);
     g.destroy();
   }
 

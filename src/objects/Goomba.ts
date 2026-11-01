@@ -1,21 +1,29 @@
 import Phaser from 'phaser';
 import { ENEMY } from '../constants';
 
+/** Hits closer together than this count as one, so a shell resting on a goomba is one hit. */
+const HIT_COOLDOWN_MS = 250;
+
 /**
  * A Goomba walks in one direction at a constant speed, reverses when it hits
  * a wall, and dies when stomped from above.
  */
 export class Goomba extends Phaser.Physics.Arcade.Sprite {
   public alive = true;
+  /** Hits left before this goomba is destroyed. Subclasses raise this for tougher variants. */
+  protected hp = 1;
   private dir: 1 | -1 = -1;
+  /** Scene time of the last hit that landed. */
+  private lastHitAt = -Infinity;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
-    super(scene, x, y, 'goomba');
+  constructor(scene: Phaser.Scene, x: number, y: number, texture = 'goomba') {
+    super(scene, x, y, texture);
     scene.add.existing(this);
     scene.physics.add.existing(this);
 
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(24, 22).setOffset(2, 4);
+    // Matches the enlarged 40x36 goomba texture (about 1.4x the original hitbox).
+    body.setSize(34, 31).setOffset(3, 5);
     body.setVelocityX(ENEMY.goombaSpeed * this.dir);
   }
 
@@ -46,6 +54,24 @@ export class Goomba extends Phaser.Physics.Arcade.Sprite {
   private reverse(speed: number): void {
     this.dir = this.dir === 1 ? -1 : 1;
     (this.body as Phaser.Physics.Arcade.Body).setVelocityX(speed * this.dir);
+  }
+
+  /**
+   * Applies one hit from a stomp, fireball, or shell. Returns true if this hit destroyed the goomba.
+   */
+  public takeHit(): boolean {
+    if (!this.alive) return false;
+    const now = this.scene.time.now;
+    if (now - this.lastHitAt < HIT_COOLDOWN_MS) return false;
+    this.lastHitAt = now;
+    this.hp -= 1;
+    if (this.hp <= 0) {
+      this.stomp();
+      return true;
+    }
+    // Flash so the player can see the hit landed.
+    this.scene.tweens.add({ targets: this, alpha: 0.3, yoyo: true, duration: 80, repeat: 2 });
+    return false;
   }
 
   public stomp(): void {

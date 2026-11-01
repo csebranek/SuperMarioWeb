@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { PlayScene } from './scenes/PlayScene';
 import { UIScene } from './scenes/UIScene';
 import { GameOverScene } from './scenes/GameOverScene';
-import { FrenzyScene } from './scenes/FrenzyScene';
+import { UnderwaterScene } from './scenes/UnderwaterScene';
 import { PauseScene } from './scenes/PauseScene';
 import { ControlsScene } from './scenes/ControlsScene';
 import { pollControls } from './input/controls';
@@ -36,7 +36,7 @@ const config: Phaser.Types.Core.GameConfig = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH
   },
-  scene: [PlayScene, UIScene, GameOverScene, FrenzyScene, PauseScene, ControlsScene]
+  scene: [PlayScene, UIScene, GameOverScene, UnderwaterScene, PauseScene, ControlsScene]
 };
 
 const game = new Phaser.Game(config);

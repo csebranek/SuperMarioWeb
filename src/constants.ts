@@ -90,43 +90,43 @@ export const FIREBAR = {
   hitRadius: 6
 } as const;
 
-/** Fusion Frenzy-style drill race (see FrenzyScene). Four racers, obstacles scroll in from the right. */
-export const FRENZY = {
-  laneCount: 4,
-  obstacleCount: 36,
-  /** Gap in px between one obstacle and the next. */
-  gapMin: 260,
-  gapMax: 420,
-  startSpeed: 250,
-  /** Speed gained per second of racing, in px/s. */
-  rampPerSec: 3,
-  maxSpeed: 330,
-  gravity: 1400,
-  /** Jump height in px. */
-  jumpPeak: 90,
-  /** A SPACE press is remembered this long, so a press just before landing still jumps. */
-  jumpBufferMs: 150,
-  standHeight: 40,
-  duckHeight: 18,
-  runnerHalfWidth: 12,
-  /** Screen x of every racer; obstacles scroll toward it. */
-  runnerScreenX: 240,
-  /** Hurdles sit on the ground: jump them. */
-  hurdleHeight: 26,
-  hurdleWidth: 34,
-  /** Beams float between these heights: duck under them. */
-  beamBottom: 30,
-  beamTop: 62,
-  beamWidth: 34,
-  stumbleMs: 600,
-  /** CPU racers start reacting when an obstacle is this many px ahead. */
-  cpuReactPx: 70,
-  /** CPU chance of handling each obstacle correctly, for CPU 1 to CPU 3. */
-  cpuSkill: [0.93, 0.85, 0.74],
-  timeLimitMs: 120000,
-  cleanPoints: 100,
-  /** Placement bonus for 1st to 4th. */
-  placePoints: [300, 200, 100, 0]
+/** Underwater reef (see UnderwaterScene): 2D swimming, an automatic bow, and sea creatures to clear. */
+export const UNDERWATER = {
+  /** Horizontal swim speed in px/s. */
+  swimSpeedX: 190,
+  /** Vertical swim speed in px/s while holding UP or DOWN. */
+  swimSpeedY: 165,
+  /** How fast the swimmer's velocity eases toward its target, in px/s^2 (gives a floaty feel). */
+  swimAccel: 800,
+  /** Gentle sinking in px/s when no vertical key is held. */
+  sink: 40,
+  /** Upward kick in px/s applied on each JUMP press, like a stroke. */
+  strokeKick: 230,
+  /** Arrows fire automatically while FIRE is held, one per cooldown. */
+  fireCooldownMs: 280,
+  arrowSpeed: 470,
+  arrowLifetimeMs: 1500,
+  /** Invulnerability after taking a hit, so one shark cannot hit every frame. */
+  invulnMs: 1400,
+  /** Shark patrol and chase speeds in px/s. */
+  sharkSpeed: 90,
+  sharkChaseSpeed: 170,
+  /** A shark starts chasing when the swimmer is within these distances. */
+  sharkAggroX: 330,
+  sharkAggroY: 150,
+  sharkHp: 2,
+  /** Pufferfish inflate and drift toward the swimmer within this range. */
+  pufferAggro: 170,
+  pufferDriftSpeed: 55,
+  pufferHp: 1,
+  jellyHp: 1,
+  /** Points for each kind of kill. */
+  sharkPoints: 300,
+  pufferPoints: 150,
+  jellyPoints: 100,
+  coinPoints: 50,
+  /** Points for clearing the reef at the far flag. */
+  clearPoints: 2000
 } as const;
 
 export const COLORS = {
@@ -138,6 +138,7 @@ export const COLORS = {
   questionUsed: 0x7a5a23,
   coin: 0xffd54a,
   goomba: 0x8a4b2a,
+  goombaPurple: 0x7b3fb0,
   koopa: 0x2ca44a,
   shell: 0x1f7a36,
   player: 0xd92b2b,

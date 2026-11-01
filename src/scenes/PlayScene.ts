@@ -5,6 +5,7 @@ import { LEVELS, LevelData } from '../levels';
 import { tileCenter } from '../utils';
 import { Player, PlayerSize } from '../objects/Player';
 import { Goomba } from '../objects/Goomba';
+import { PurpleGoomba } from '../objects/PurpleGoomba';
 import { Koopa } from '../objects/Koopa';
 import { Coin } from '../objects/Coin';
 import { Mushroom } from '../objects/Mushroom';
@@ -17,6 +18,8 @@ import { Wario } from '../objects/Wario';
 import { ThrowingKnife } from '../objects/ThrowingKnife';
 import { Bomb } from '../objects/Bomb';
 import { FireBar } from '../objects/FireBar';
+import { PiranhaPlant } from '../objects/PiranhaPlant';
+import { playHurtSound } from '../audio/sfx';
 import * as controls from '../input/controls';
 
 interface SolidData {
@@ -36,8 +39,10 @@ export const BONUS_DONE_KEY = 'bonusDone';
 /** Whether the player still holds a shield, carried between levels and bonus trips. */
 export const SHIELD_KEY = 'shield';
 export const AUTOFIRE_KEY = 'autoFire';
-/** Level indices whose Fusion Frenzy race has been won; their minigame pipe stays closed. */
-export const FRENZY_DONE_KEY = 'frenzyDone';
+/** Level indices whose underwater reef has been cleared; their underwater pipe stays closed. */
+export const UNDERWATER_DONE_KEY = 'underwaterDone';
+/** How long the Wario celebration clip plays before the level music resumes (ms). */
+const CELEBRATE_MS = 2900;
 
 /** Resets the run (score, lives, progress). */
 export function resetRunRegistry(registry: Phaser.Data.DataManager): void {
@@ -50,7 +55,7 @@ export function resetRunRegistry(registry: Phaser.Data.DataManager): void {
   registry.set(SIZE_KEY, 'small');
   registry.set(BONUS_KEY, false);
   registry.set(BONUS_DONE_KEY, []);
-  registry.set(FRENZY_DONE_KEY, []);
+  registry.set(UNDERWATER_DONE_KEY, []);
 }
 
 export class PlayScene extends Phaser.Scene {
@@ -58,6 +63,7 @@ export class PlayScene extends Phaser.Scene {
   private solids!: Phaser.Physics.Arcade.StaticGroup;
   private lava!: Phaser.Physics.Arcade.StaticGroup;
   private fireBars: FireBar[] = [];
+  private piranhas: PiranhaPlant[] = [];
   private heldShell?: Koopa;
   private music?: Phaser.Sound.BaseSound;
   private inBonus = false;
@@ -74,6 +80,11 @@ export class PlayScene extends Phaser.Scene {
   private flag?: Flag;
   private bowser?: Bowser;
   private wario?: Wario;
+  /** Finale cage and the princess inside it (2-6 only). */
+  private cage?: Phaser.GameObjects.Image;
+  private princess?: Phaser.GameObjects.Image;
+  /** Set once Wario is on screen, so the battle track starts only then. */
+  private battleStarted = false;
   private onPole = false;
 
   private score = 0;
@@ -93,9 +104,9 @@ export class PlayScene extends Phaser.Scene {
     if (!this.textures.exists('player-small')) buildTextures(this);
     if (!this.cache.audio.exists('overworld')) this.load.audio('overworld', 'audio/overworld.wav');
     if (!this.cache.audio.exists('scary')) this.load.audio('scary', 'audio/scary.wav');
-    if (!this.cache.audio.exists('underground')) {
-      this.load.audio('underground', 'audio/underground.wav');
-    }
+    if (!this.cache.audio.exists('castle')) this.load.audio('castle', 'audio/castle.wav');
+    if (!this.cache.audio.exists('battle')) this.load.audio('battle', 'audio/battle.wav');
+    if (!this.cache.audio.exists('celebrate')) this.load.audio('celebrate', 'audio/celebrate.wav');
   }
 
   create(): void {
@@ -108,8 +119,12 @@ export class PlayScene extends Phaser.Scene {
     this.levelCleared = false;
     this.bowser = undefined;
     this.wario = undefined;
+    this.cage = undefined;
+    this.princess = undefined;
+    this.battleStarted = false;
     this.heldShell = undefined;
     this.fireBars = [];
+    this.piranhas = [];
     this.busy = false;
     this.onPole = false;
     const mainLevel = LEVELS[this.levelIndex];
@@ -125,15 +140,8 @@ export class PlayScene extends Phaser.Scene {
     );
     if (!this.level.castle) this.buildBackground();
 
-    // Background music: overworld tracks on normal levels, the cave loop underground.
-    // The Wario level (index 4) and night levels get the scary track.
-    const track = this.inBonus
-      ? 'underground'
-      : this.levelIndex === 4 || this.level.night
-      ? 'scary'
-      : 'overworld';
-    this.music = this.sound.add(track, { loop: true, volume: 0.35 });
-    this.music.play();
+    // Background music. The battle track takes over once Wario is on screen (see update()).
+    this.startTrack(this.baseTrack());
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.music?.stop();
       this.music?.destroy();
@@ -188,6 +196,20 @@ export class PlayScene extends Phaser.Scene {
     if (this.level.wario) {
       this.showToast('WARIO IS HERE!  Use fireballs to beat him', 3600);
     }
+  }
+
+  /** Music for normal play: castle loop in the lava bonus and castle levels, night loop, else overworld. */
+  private baseTrack(): string {
+    if (this.level.castle) return 'castle';
+    return this.level.night ? 'scary' : 'overworld';
+  }
+
+  /** Swaps the background music for the given loop. */
+  private startTrack(key: string): void {
+    this.music?.stop();
+    this.music?.destroy();
+    this.music = this.sound.add(key, { loop: true, volume: 0.35 });
+    this.music.play();
   }
 
   /** Scatters decorative, non-colliding clouds/hills/bushes/grass behind the level. */
@@ -282,12 +304,12 @@ export class PlayScene extends Phaser.Scene {
     }
     // Once a level's underground area is finished, its entry pipe closes (plain pipe, no marker).
     const entryOpen = !!this.level.bonusPipe && !this.bonusLocked();
-    const frenzyOpen = !!this.level.minigamePipe && !this.frenzyLocked();
+    const underwaterOpen = !!this.level.underwaterPipe && !this.underwaterLocked();
     for (const pipe of this.level.pipes) {
       // Open entrance pipes are purple with a lip and a marker arrow.
       const isEntry =
         (entryOpen && pipe.col === this.level.bonusPipe?.col) ||
-        (frenzyOpen && pipe.col === this.level.minigamePipe?.col);
+        (underwaterOpen && pipe.col === this.level.underwaterPipe?.col);
       for (let i = 0; i < pipe.height; i++) {
         const isTop = i === pipe.height - 1;
         const key = isEntry ? (isTop ? 'tile-pipe-entry-top' : 'tile-pipe-entry') : 'tile-pipe';
@@ -319,7 +341,9 @@ export class PlayScene extends Phaser.Scene {
     }
     for (const col of this.level.goombas) {
       const pos = tileCenter(col, 14);
-      const g = new Goomba(this, pos.x, pos.y);
+      const g = this.level.purpleGoombas
+        ? new PurpleGoomba(this, pos.x, pos.y)
+        : new Goomba(this, pos.x, pos.y);
       this.goombas.add(g);
       g.kickstart();
     }
@@ -352,8 +376,16 @@ export class PlayScene extends Phaser.Scene {
         this.level.wario.hp
       );
     }
+    if (this.level.princess) {
+      // Finale: Peach waits in a cage on the ground until Bowser is defeated.
+      const cx = this.level.princess.col * TILE + TILE / 2;
+      const groundTop = 15 * TILE;
+      this.princess = this.add.image(cx, groundTop - 8, 'princess').setOrigin(0.5, 1).setDepth(2);
+      this.cage = this.add.image(cx, groundTop, 'cage').setOrigin(0.5, 1).setDepth(3);
+    }
 
     this.buildHazards();
+    this.buildPiranhas();
     if (this.level.flagCol >= 0) {
       const fp = tileCenter(this.level.flagCol, 15);
       this.flag = new Flag(this, fp.x, fp.y);
@@ -383,6 +415,56 @@ export class PlayScene extends Phaser.Scene {
       const c = tileCenter(fb.col, fb.row);
       this.fireBars.push(new FireBar(this, c.x, c.y, fb.length, fb.speed, fb.start ?? 0));
     }
+  }
+
+  /** Places piranha plants: in the listed warp pipes, or rising out of the ground. */
+  private buildPiranhas(): void {
+    for (const p of this.level.piranhas ?? []) {
+      if (p.fromPipe) {
+        const pipe = this.level.pipes.find((pp) => pp.col === p.col);
+        if (!pipe) continue;
+        this.piranhas.push(new PiranhaPlant(this, (pipe.col + 1) * TILE, (15 - pipe.height) * TILE));
+      } else {
+        this.piranhas.push(new PiranhaPlant(this, p.col * TILE + TILE / 2, 15 * TILE));
+      }
+    }
+  }
+
+  /** Plants hurt the player on contact and die to fireballs. */
+  private updatePiranhas(delta: number): void {
+    for (const plant of this.piranhas) {
+      if (!plant.alive) continue;
+      plant.tick(delta);
+      if (this.busy || !this.player.alive) continue;
+
+      const hit = plant.hitRect();
+      if (!hit) continue;
+      const b = this.player.body as Phaser.Physics.Arcade.Body;
+      if (Phaser.Geom.Intersects.RectangleToRectangle(new Phaser.Geom.Rectangle(b.x, b.y, b.width, b.height), hit)) {
+        this.damagePlayer();
+        continue;
+      }
+      // Fireballs and sliding shells (thrown or kicked) both destroy a plant.
+      const fb = this.fireballs
+        .getChildren()
+        .find((o) => (o as Fireball).active && Phaser.Geom.Intersects.RectangleToRectangle((o as Fireball).getBounds(), hit)) as
+        | Fireball
+        | undefined;
+      const shell = this.koopas
+        .getChildren()
+        .find(
+          (o) =>
+            (o as Koopa).active &&
+            (o as Koopa).state === 'sliding' &&
+            Phaser.Geom.Intersects.RectangleToRectangle((o as Koopa).getBounds(), hit)
+        );
+      if (fb || shell) {
+        fb?.destroy();
+        plant.kill();
+        this.addScore(100);
+      }
+    }
+    this.piranhas = this.piranhas.filter((p) => p.alive);
   }
 
   private addSolid(
@@ -429,8 +511,7 @@ export class PlayScene extends Phaser.Scene {
 
     this.physics.add.collider(this.goombas, this.koopas, (g, k) => {
       const koopa = k as Koopa;
-      if (koopa.state === 'sliding') {
-        (g as Goomba).stomp();
+      if (koopa.state === 'sliding' && (g as Goomba).takeHit()) {
         this.addScore(100);
       }
     });
@@ -489,8 +570,7 @@ export class PlayScene extends Phaser.Scene {
       const g = gObj as Goomba;
       if (!g.alive) return;
       (fb as Fireball).destroy();
-      g.stomp();
-      this.addScore(150);
+      this.addScore(g.takeHit() ? 150 : 30);
     });
     this.physics.add.overlap(this.fireballs, this.koopas, (fb, kObj) => {
       const k = kObj as Koopa;
@@ -548,8 +628,7 @@ export class PlayScene extends Phaser.Scene {
           const fb = fbObj as Fireball;
           fb.destroy();
           if (this.wario!.hit()) {
-            // Wario is beaten, but the level still ends at the flag pole.
-            this.addScore(8000);
+            this.onWarioDefeated();
           } else {
             this.addScore(100);
             this.pushHud();
@@ -564,8 +643,7 @@ export class PlayScene extends Phaser.Scene {
         if (pBody.velocity.y > 0 && this.player.y < w.y - 16) {
           this.player.bounce();
           if (w.hit()) {
-            // Wario is beaten, but the level still ends at the flag pole.
-            this.addScore(8000);
+            this.onWarioDefeated();
           } else {
             this.pushHud();
           }
@@ -588,7 +666,7 @@ export class PlayScene extends Phaser.Scene {
 
     // Lava is instant death for the player and destroys anything else that falls in.
     this.physics.add.overlap(this.player, this.lava, () => {
-      if (!this.player.alive) return;
+      if (!this.player.alive || this.levelCleared) return;
       this.player.die();
       this.handlePlayerDeath();
     });
@@ -744,9 +822,9 @@ export class PlayScene extends Phaser.Scene {
     if (!g.alive || !this.player.alive) return;
     const pBody = this.player.body as Phaser.Physics.Arcade.Body;
     if (pBody.velocity.y > 0 && this.player.y < g.y - 4) {
-      g.stomp();
+      const destroyed = g.takeHit();
       this.player.bounce();
-      this.addScore(100);
+      this.addScore(destroyed ? 100 : 20);
     } else {
       this.damagePlayer();
     }
@@ -775,7 +853,9 @@ export class PlayScene extends Phaser.Scene {
   }
 
   private damagePlayer(): void {
+    if (this.levelCleared) return;
     const result = this.player.takeDamage(this.time.now, !!this.heldShell);
+    if (result !== 'ignored') playHurtSound(this.sound);
     if (result === 'shell') this.breakHeldShell();
     this.pushHud();
     if (result === 'died') this.handlePlayerDeath();
@@ -789,10 +869,53 @@ export class PlayScene extends Phaser.Scene {
     this.showToast('SHELL BLOCKED THE HIT!', 1800);
   }
 
-  /** Defeating Bowser no longer ends the level; the flag is still required, as with Wario. */
+  /** Bowser is down. Normal levels announce it and keep the flag requirement; the finale frees the princess. */
   private onBowserDefeated(): void {
     this.addScore(5000);
+    if (this.level.princess) {
+      this.releasePrincess();
+      return;
+    }
     this.showToast('BOWSER DEFEATED!  Run to the flag', 3200);
+  }
+
+  /** Finale: the cage lifts, Peach hops free, and the run is won. */
+  private releasePrincess(): void {
+    if (this.levelCleared) return;
+    this.levelCleared = true;
+    if (this.cage) {
+      this.tweens.add({ targets: this.cage, y: this.cage.y - 90, alpha: 0, duration: 900, ease: 'Quad.easeIn' });
+    }
+    if (this.princess) {
+      this.tweens.add({
+        targets: this.princess,
+        y: this.princess.y - 16,
+        yoyo: true,
+        repeat: 3,
+        duration: 160,
+        ease: 'Sine.easeInOut',
+        delay: 500
+      });
+    }
+    this.showToast('PRINCESS PEACH IS FREE!', 3200);
+    this.time.delayedCall(3400, () => this.winGame());
+  }
+
+  /** Ends the run with the victory screen. */
+  private winGame(): void {
+    this.resetRegistry();
+    this.scene.stop('UIScene');
+    this.scene.start('GameOverScene', { score: this.score, won: true });
+  }
+
+  /** Wario is beaten: score him, play the celebration clip once, then resume the level's music. */
+  private onWarioDefeated(): void {
+    this.addScore(8000);
+    this.music?.stop();
+    this.sound.play('celebrate', { volume: 0.6 });
+    this.time.delayedCall(CELEBRATE_MS, () => {
+      if (!this.levelCleared) this.startTrack(this.baseTrack());
+    });
   }
 
   private bossAlive(): boolean {
@@ -894,7 +1017,7 @@ export class PlayScene extends Phaser.Scene {
 
   /**
    * Press DOWN on an entrance pipe: the bonus pipe leads to the underground area,
-   * the minigame pipe leads to the Fusion Frenzy race.
+   * the underwater pipe leads to the sunken reef.
    */
   private tryEnterPipe(): void {
     if (this.inBonus) return;
@@ -902,12 +1025,12 @@ export class PlayScene extends Phaser.Scene {
     if (!body.blocked.down) return;
 
     // Every open entrance is a candidate; the player must be standing on the one they are over.
-    const targets: { col: number; toFrenzy: boolean }[] = [];
+    const targets: { col: number; underwater: boolean }[] = [];
     if (this.level.bonusPipe && !this.bonusLocked()) {
-      targets.push({ col: this.level.bonusPipe.col, toFrenzy: false });
+      targets.push({ col: this.level.bonusPipe.col, underwater: false });
     }
-    if (this.level.minigamePipe && !this.frenzyLocked()) {
-      targets.push({ col: this.level.minigamePipe.col, toFrenzy: true });
+    if (this.level.underwaterPipe && !this.underwaterLocked()) {
+      targets.push({ col: this.level.underwaterPipe.col, underwater: true });
     }
 
     for (const target of targets) {
@@ -917,13 +1040,13 @@ export class PlayScene extends Phaser.Scene {
       const centerX = (pipe.col + 1) * TILE;
       if (Math.abs(this.player.x - centerX) > 24) continue;
       if (Math.abs(body.bottom - topY) > 4) continue;
-      this.startPipeDescent(pipe.col, target.toFrenzy, centerX);
+      this.startPipeDescent(pipe.col, target.underwater, centerX);
       return;
     }
   }
 
   /** Slides the player down into an entrance pipe, then loads the matching destination. */
-  private startPipeDescent(pipeCol: number, toFrenzy: boolean, centerX: number): void {
+  private startPipeDescent(pipeCol: number, underwater: boolean, centerX: number): void {
     const body = this.player.body as Phaser.Physics.Arcade.Body;
     this.busy = true;
     body.setVelocity(0, 0);
@@ -937,8 +1060,8 @@ export class PlayScene extends Phaser.Scene {
       duration: 500,
       onComplete: () => {
         this.persistProgress();
-        if (toFrenzy) {
-          this.scene.start('FrenzyScene', { returnCol: pipeCol });
+        if (underwater) {
+          this.scene.start('UnderwaterScene', { returnCol: pipeCol });
           return;
         }
         this.registry.set(BONUS_KEY, true);
@@ -977,9 +1100,9 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
-  /** True once this level's Fusion Frenzy race has been won, so its minigame pipe stays closed. */
-  private frenzyLocked(): boolean {
-    const done = (this.registry.get(FRENZY_DONE_KEY) as number[] | undefined) ?? [];
+  /** True once this level's underwater reef has been cleared, so its underwater pipe stays closed. */
+  private underwaterLocked(): boolean {
+    const done = (this.registry.get(UNDERWATER_DONE_KEY) as number[] | undefined) ?? [];
     return done.includes(this.levelIndex);
   }
 
@@ -1053,7 +1176,7 @@ export class PlayScene extends Phaser.Scene {
   private showToast(text: string, durationMs = 3200): void {
     const cam = this.cameras.main;
     const x = cam.width / 2;
-    const y = cam.height - 80;
+    const y = cam.height - 44;
     const bg = this.add
       .rectangle(x, y, Math.min(text.length * 11 + 40, cam.width - 40), 36, 0x000000, 0.7)
       .setScrollFactor(0)
@@ -1127,6 +1250,8 @@ export class PlayScene extends Phaser.Scene {
       }
     }
 
+    if (this.piranhas.length) this.updatePiranhas(delta);
+
     if (this.player.alive && this.player.y > WORLD_HEIGHT + 32) {
       this.player.die();
       this.handlePlayerDeath();
@@ -1163,6 +1288,16 @@ export class PlayScene extends Phaser.Scene {
     }
     if (this.wario && this.wario.alive) {
       this.wario.tick(time, this.player.x, this.player.y);
+    }
+    // The battle track starts the first time Wario is visible on screen.
+    if (
+      this.wario &&
+      this.wario.alive &&
+      !this.battleStarted &&
+      Phaser.Geom.Rectangle.Overlaps(this.cameras.main.worldView, this.wario.getBounds())
+    ) {
+      this.battleStarted = true;
+      this.startTrack('battle');
     }
   }
 }

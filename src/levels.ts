@@ -25,17 +25,26 @@ export interface LevelData {
   fireFlowers?: Tile[];
   bowser?: { col: number; hp?: number };
   wario?: { col: number; hp?: number };
+  /** Finale cage: Princess Peach waits here until Bowser is defeated. `col` is the cage's column. */
+  princess?: { col: number };
   /** Castle/underground look: grey bricks, black sky, lava fills every gap in the ground. */
   castle?: boolean;
   /** Night look: star sky, moon and pine silhouettes, cooler tinted blocks, night music. */
   night?: boolean;
+  /** Goombas in this level are purple and take two hits to destroy. */
+  purpleGoombas?: boolean;
   fireBars?: FireBarData[];
+  /**
+   * Piranha plants. `fromPipe: true` puts one in the warp pipe at `col` (which must be a pipe column);
+   * otherwise it rises out of the ground at `col`.
+   */
+  piranhas?: { col: number; fromPipe: boolean }[];
   /** Pipe (col) the player can enter with DOWN to reach a bonus area; they emerge from `returnCol`. */
   bonusPipe?: { col: number; returnCol: number; level: LevelData };
   /** Horizontal exit tube in a bonus area: the mouth faces left, so run right into it to leave. */
   exitPipe?: { col: number; length: number };
-  /** Pipe (col) that launches the Fusion Frenzy race; closed again once won. */
-  minigamePipe?: { col: number };
+  /** Pipe (col) that leads down into an underwater reef; closed again once cleared. */
+  underwaterPipe?: { col: number };
   /** Column of the end-of-level flag, or -1 for no flag (bonus areas). */
   flagCol: number;
   playerStart: { col: number; row: number };
@@ -50,7 +59,7 @@ const tileRow = (row: number, start: number, end: number): Tile[] => {
 };
 
 /**
- * Underground lava gauntlet reached from levels 1 and 6. Lava fills every gap in the
+ * Underground lava gauntlet reached from level 1-3. Lava fills every gap in the
  * floor; rotating fire bars guard each jump.
  */
 const BONUS_END = 100;
@@ -124,7 +133,6 @@ export const LEVELS: LevelData[] = [
       { start: 34, end: 60 },
       { start: 64, end: W }
     ],
-    // The col-52 pipe launches the Fusion Frenzy race (DOWN to enter).
     pipes: [{ col: 22, height: 2 }, { col: 28, height: 2 }, { col: 52, height: 2 }],
     bricks: [
       { col: 40, row: 11 }, { col: 41, row: 11 }, { col: 43, row: 11 }, { col: 44, row: 11 }
@@ -140,25 +148,29 @@ export const LEVELS: LevelData[] = [
     goombas: [25, 45, 55, 75],
     koopas: [],
     fireFlowers: [{ col: 15, row: 14 }],
-    // Stand on the col-22 pipe and press DOWN; you come back out of the col-28 pipe.
-    bonusPipe: { col: 22, returnCol: 28, level: BONUS_LEVEL },
     flagCol: 95,
-    minigamePipe: { col: 52 },
     playerStart: { col: 2, row: 14 }
   },
 
   // 2 — introduces koopas + slightly more pits.
   {
     name: '1-2 Watch the Shells',
+    piranhas: [
+      { col: 18, fromPipe: true }, { col: 30, fromPipe: true }, { col: 46, fromPipe: false },
+      { col: 54, fromPipe: true }, { col: 74, fromPipe: true }
+    ],
     groundSpans: [
       { start: 0, end: 20 },
       { start: 24, end: 38 },
       { start: 42, end: 58 },
       { start: 62, end: W }
     ],
-    pipes: [{ col: 30, height: 3 }],
+    pipes: [
+      { col: 18, height: 2 }, { col: 30, height: 3 }, { col: 36, height: 2 },
+      { col: 54, height: 3 }, { col: 74, height: 2 }, { col: 88, height: 3 }
+    ],
     bricks: [
-      { col: 14, row: 11 }, { col: 15, row: 11 }, { col: 16, row: 11 },
+      { col: 13, row: 11 }, { col: 14, row: 11 }, { col: 15, row: 11 },
       { col: 48, row: 11 }, { col: 49, row: 11 }, { col: 50, row: 11 }
     ],
     qBlocks: [
@@ -178,8 +190,11 @@ export const LEVELS: LevelData[] = [
   // 3 — introduces the Fire Flower.
   {
     name: '1-3 Fire & Fury',
+    piranhas: [{ col: 60, fromPipe: true }],
     groundSpans: [{ start: 0, end: W }],
-    pipes: [{ col: 12, height: 2 }, { col: 60, height: 3 }],
+    // Stand on the col-12 pipe and press DOWN; you come back out of the col-40 pipe.
+    bonusPipe: { col: 12, returnCol: 40, level: BONUS_LEVEL },
+    pipes: [{ col: 12, height: 2 }, { col: 40, height: 2 }, { col: 60, height: 3 }],
     bricks: [
       // Raised platform for the fire flower.
       { col: 26, row: 11 }, { col: 27, row: 11 }, { col: 28, row: 11 }, { col: 29, row: 11 },
@@ -279,6 +294,7 @@ export const LEVELS: LevelData[] = [
   // 6 — pipe forest.
   {
     name: '1-6 Pipe Forest',
+    piranhas: [{ col: 26, fromPipe: true }, { col: 70, fromPipe: true }],
     groundSpans: [{ start: 0, end: W }],
     pipes: [
       { col: 12, height: 2 }, { col: 18, height: 3 },
@@ -298,8 +314,8 @@ export const LEVELS: LevelData[] = [
     ],
     goombas: [8, 22, 38, 50, 65, 78],
     koopas: [46, 84],
-    // Stand on the col-34 pipe and press DOWN; you come back out of the col-52 pipe.
-    bonusPipe: { col: 34, returnCol: 52, level: BONUS_LEVEL },
+    // The col-80 pipe leads down into the underwater reef (DOWN to enter).
+    underwaterPipe: { col: 80 },
     flagCol: 95,
     playerStart: { col: 2, row: 14 }
   },
@@ -307,6 +323,7 @@ export const LEVELS: LevelData[] = [
   // 7 — wide pits, requires running jumps.
   {
     name: '1-7 Leap of Faith',
+    piranhas: [{ col: 28, fromPipe: true }],
     groundSpans: [
       { start: 0, end: 14 },
       { start: 21, end: 30 },
@@ -338,6 +355,7 @@ export const LEVELS: LevelData[] = [
   // 8 — vertical-ish, lots of bricks to bounce on.
   {
     name: '1-8 Sky High',
+    piranhas: [{ col: 60, fromPipe: false }],
     groundSpans: [{ start: 0, end: W }],
     pipes: [{ col: 8, height: 2 }],
     bricks: [
@@ -398,6 +416,7 @@ export const LEVELS: LevelData[] = [
   // 10 — koopa highway.
   {
     name: '1-10 Shell Highway',
+    piranhas: [{ col: 60, fromPipe: true }],
     groundSpans: [{ start: 0, end: W }],
     pipes: [{ col: 30, height: 3 }, { col: 60, height: 3 }],
     bricks: [
@@ -424,6 +443,8 @@ export const LEVELS: LevelData[] = [
   // 11 — moonlit night run: short islands joined by brick bridges, fire bars over the pits.
   {
     name: '2-1 Moonlit Run',
+    purpleGoombas: true,
+    piranhas: [{ col: 16, fromPipe: true }, { col: 65, fromPipe: true }],
     night: true,
     groundSpans: [
       { start: 0, end: 9 },
@@ -471,7 +492,6 @@ export const LEVELS: LevelData[] = [
       { col: 49, row: 8, length: 4, speed: -80 },
       { col: 69, row: 8, length: 4, speed: 80 }
     ],
-    bowser: { col: 90, hp: 20 },
     flagCol: 97,
     playerStart: { col: 2, row: 14 }
   },
@@ -479,6 +499,9 @@ export const LEVELS: LevelData[] = [
   // 12 — goomba gauntlet over a broken causeway.
   {
     name: '2-2 Goomba Gauntlet',
+    night: true,
+    purpleGoombas: true,
+    piranhas: [{ col: 58, fromPipe: true }],
     groundSpans: [
       { start: 0, end: 16 },
       { start: 20, end: 30 },
@@ -513,6 +536,9 @@ export const LEVELS: LevelData[] = [
   // 13 — koopa caverns: shells everywhere, low brick ceilings.
   {
     name: '2-3 Koopa Caverns',
+    night: true,
+    purpleGoombas: true,
+    piranhas: [{ col: 28, fromPipe: true }, { col: 58, fromPipe: true }],
     groundSpans: [{ start: 0, end: W }],
     pipes: [
       { col: 16, height: 3 }, { col: 28, height: 4 },
@@ -544,6 +570,9 @@ export const LEVELS: LevelData[] = [
   // 14 — sky fortress: floating platforms over a deep pit gauntlet.
   {
     name: '2-4 Sky Fortress',
+    night: true,
+    purpleGoombas: true,
+    piranhas: [{ col: 70, fromPipe: true }],
     groundSpans: [
       { start: 0, end: 10 },
       { start: 15, end: 21 },
@@ -557,6 +586,7 @@ export const LEVELS: LevelData[] = [
     bricks: [
       { col: 12, row: 10 }, { col: 13, row: 10 },
       { col: 23, row: 9 }, { col: 24, row: 9 },
+      { col: 28, row: 11 },
       { col: 34, row: 8 }, { col: 35, row: 8 }, { col: 36, row: 8 },
       { col: 50, row: 9 }, { col: 51, row: 9 },
       { col: 62, row: 8 }, { col: 63, row: 8 },
@@ -583,6 +613,8 @@ export const LEVELS: LevelData[] = [
   // 15 — Wario's Castle: the final showdown.
   {
     name: "2-5 Wario's Castle",
+    night: true,
+    purpleGoombas: true,
     groundSpans: [
       { start: 0, end: 18 },
       { start: 22, end: 34 },
@@ -614,6 +646,40 @@ export const LEVELS: LevelData[] = [
     fireFlowers: [{ col: 5, row: 14 }, { col: 60, row: 14 }],
     wario: { col: 90, hp: 22 },
     flagCol: 98,
+    playerStart: { col: 2, row: 14 }
+  },
+
+  // 16 — Bowser's Keep: the finale. Defeat Bowser to free Princess Peach from her cage and win.
+  {
+    name: "2-6 Bowser's Keep",
+    castle: true,
+    night: true,
+    purpleGoombas: true,
+    groundSpans: [{ start: 0, end: W }],
+    pipes: [],
+    bricks: [
+      { col: 16, row: 11 }, { col: 17, row: 11 }, { col: 18, row: 11 },
+      { col: 36, row: 10 }, { col: 37, row: 10 },
+      { col: 56, row: 11 }, { col: 57, row: 11 }, { col: 58, row: 11 },
+      { col: 72, row: 9 }, { col: 73, row: 9 }
+    ],
+    qBlocks: [
+      { col: 10, row: 9, contents: 'mushroom' },
+      { col: 37, row: 7, contents: 'coin' },
+      { col: 62, row: 8, contents: 'mushroom' }
+    ],
+    coins: [
+      { col: 5, row: 13 }, { col: 13, row: 13 }, { col: 22, row: 13 }, { col: 30, row: 13 },
+      { col: 44, row: 13 }, { col: 52, row: 13 }, { col: 66, row: 13 }, { col: 78, row: 13 },
+      { col: 17, row: 10 }, { col: 57, row: 10 }
+    ],
+    goombas: [14, 28, 40, 60, 70],
+    koopas: [24, 50, 76],
+    fireFlowers: [{ col: 6, row: 14 }, { col: 64, row: 14 }],
+    fireBars: [{ col: 44, row: 8, length: 4, speed: 90 }],
+    bowser: { col: 84, hp: 20 },
+    princess: { col: 94 },
+    flagCol: -1,
     playerStart: { col: 2, row: 14 }
   }
 ];
