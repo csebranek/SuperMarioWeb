@@ -373,7 +373,7 @@ export function buildTextures(scene: Phaser.Scene): void {
     g.destroy();
   }
 
-  // Goombas: brown on normal levels, purple (two hits) on the 2-x levels.
+  // Goombas: brown on normal levels, purple (two hits) on levels 11 and up.
   drawGoomba(scene, 'goomba', COLORS.goomba);
   drawGoomba(scene, 'goomba-purple', COLORS.goombaPurple);
 

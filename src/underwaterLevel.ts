@@ -38,7 +38,7 @@ function coinTrail(x0: number, x1: number, y: number, step = 40): { x: number; y
 }
 
 export const REEF: ReefLayout = {
-  name: '1-1 Sunken Reef',
+  name: 'Sunken Reef',
   width: 120 * TILE_PX,
   height: 17 * TILE_PX,
   floorY: 15 * TILE_PX,

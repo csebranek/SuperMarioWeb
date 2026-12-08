@@ -65,6 +65,26 @@ export const WARIO = {
   jumpVy: -600
 } as const;
 
+export const GIANT_GOOMBA = {
+  hp: 8,
+  /** Drawn from the normal goomba texture at this scale. */
+  scale: 3,
+  paceSpeed: 55,
+  paceRangeTiles: 5,
+  /** Shells are only spat while the player is within this distance, in px. */
+  shellRangePx: 480,
+  /** Wait after the player comes into range before the first shell. */
+  firstShellMs: 2500,
+  /** Time between shells, randomised in this range (GiantGoomba.tick). */
+  shellMinMs: 4500,
+  shellMaxMs: 6500,
+  /** The boss flashes for this long before each shell. */
+  shellTelegraphMs: 450,
+  /** After a stomp, touching the boss doesn't hurt for this long (time to bounce clear). */
+  stompGraceMs: 400,
+  points: 3000
+} as const;
+
 export const BOSS = {
   hp: 10,
   paceSpeed: 80,

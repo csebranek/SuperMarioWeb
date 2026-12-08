@@ -25,6 +25,8 @@ export interface LevelData {
   fireFlowers?: Tile[];
   bowser?: { col: number; hp?: number };
   wario?: { col: number; hp?: number };
+  /** Giant Goomba boss: paces around `col` and spits Koopa shells now and then. */
+  giantGoomba?: { col: number; hp?: number };
   /** Finale cage: Princess Peach waits here until Bowser is defeated. `col` is the cage's column. */
   princess?: { col: number };
   /** Castle/underground look: grey bricks, black sky, lava fills every gap in the ground. */
@@ -59,7 +61,7 @@ const tileRow = (row: number, start: number, end: number): Tile[] => {
 };
 
 /**
- * Underground lava gauntlet reached from level 1-3. Lava fills every gap in the
+ * Underground lava gauntlet reached from level 3. Lava fills every gap in the
  * floor; rotating fire bars guard each jump.
  */
 const BONUS_END = 100;
@@ -115,7 +117,7 @@ const BONUS_LEVEL: LevelData = {
 };
 
 /**
- * 11 hand-crafted levels, each progressively harder.
+ * 20 hand-crafted levels, each progressively harder.
  *
  * Conventions:
  *   - Row 15 is the top of the ground; row 16 is the bottom of the ground.
@@ -127,7 +129,7 @@ const BONUS_LEVEL: LevelData = {
 export const LEVELS: LevelData[] = [
   // 1 — tutorial (fire flower placed early so you can grab it).
   {
-    name: '1-1 First Steps',
+    name: '1 First Steps',
     groundSpans: [
       { start: 0, end: 30 },
       { start: 34, end: 60 },
@@ -154,7 +156,7 @@ export const LEVELS: LevelData[] = [
 
   // 2 — introduces koopas + slightly more pits.
   {
-    name: '1-2 Watch the Shells',
+    name: '2 Watch the Shells',
     piranhas: [
       { col: 18, fromPipe: true }, { col: 30, fromPipe: true }, { col: 46, fromPipe: false },
       { col: 54, fromPipe: true }, { col: 74, fromPipe: true }
@@ -189,7 +191,7 @@ export const LEVELS: LevelData[] = [
 
   // 3 — introduces the Fire Flower.
   {
-    name: '1-3 Fire & Fury',
+    name: '3 Fire & Fury',
     piranhas: [{ col: 60, fromPipe: true }],
     groundSpans: [{ start: 0, end: W }],
     // Stand on the col-12 pipe and press DOWN; you come back out of the col-40 pipe.
@@ -221,7 +223,7 @@ export const LEVELS: LevelData[] = [
 
   // 4 — staircases up and down.
   {
-    name: '1-4 Staircase Stomp',
+    name: '4 Staircase Stomp',
     // Pit between the up and down staircases: falling in is fatal.
     groundSpans: [
       { start: 0, end: 33 },
@@ -256,9 +258,9 @@ export const LEVELS: LevelData[] = [
     playerStart: { col: 2, row: 14 }
   },
 
-  // 5 — pit gauntlet.
+  // 5 — pit gauntlet, then the Giant Goomba.
   {
-    name: '1-5 Mind the Gap',
+    name: '5 Mind the Gap',
     groundSpans: [
       { start: 0, end: 12 },
       { start: 16, end: 22 },
@@ -286,14 +288,14 @@ export const LEVELS: LevelData[] = [
     koopas: [40, 65],
     // One early, one right before the boss arena.
     fireFlowers: [{ col: 8, row: 14 }, { col: 76, row: 14 }],
-    wario: { col: 82 },
+    giantGoomba: { col: 84 },
     flagCol: 95,
     playerStart: { col: 2, row: 14 }
   },
 
   // 6 — pipe forest.
   {
-    name: '1-6 Pipe Forest',
+    name: '6 Pipe Forest',
     piranhas: [{ col: 26, fromPipe: true }, { col: 70, fromPipe: true }],
     groundSpans: [{ start: 0, end: W }],
     pipes: [
@@ -322,7 +324,7 @@ export const LEVELS: LevelData[] = [
 
   // 7 — wide pits, requires running jumps.
   {
-    name: '1-7 Leap of Faith',
+    name: '7 Leap of Faith',
     piranhas: [{ col: 28, fromPipe: true }],
     groundSpans: [
       { start: 0, end: 14 },
@@ -354,7 +356,7 @@ export const LEVELS: LevelData[] = [
 
   // 8 — vertical-ish, lots of bricks to bounce on.
   {
-    name: '1-8 Sky High',
+    name: '8 Sky High',
     piranhas: [{ col: 60, fromPipe: false }],
     groundSpans: [{ start: 0, end: W }],
     pipes: [{ col: 8, height: 2 }],
@@ -386,7 +388,7 @@ export const LEVELS: LevelData[] = [
 
   // 9 — enemy swarm.
   {
-    name: '1-9 Swarm',
+    name: '9 Swarm',
     groundSpans: [
       { start: 0, end: 25 },
       { start: 29, end: 55 },
@@ -413,9 +415,9 @@ export const LEVELS: LevelData[] = [
     playerStart: { col: 2, row: 14 }
   },
 
-  // 10 — koopa highway.
+  // 10 — koopa highway, with Wario guarding the flag.
   {
-    name: '1-10 Shell Highway',
+    name: '10 Shell Highway',
     piranhas: [{ col: 60, fromPipe: true }],
     groundSpans: [{ start: 0, end: W }],
     pipes: [{ col: 30, height: 3 }, { col: 60, height: 3 }],
@@ -435,14 +437,16 @@ export const LEVELS: LevelData[] = [
     ],
     goombas: [20, 50, 80],
     koopas: [8, 18, 36, 48, 58, 75],
-    bowser: { col: 88 },
+    // Right before the boss arena, as Wario is meant to be fought with fireballs.
+    fireFlowers: [{ col: 78, row: 14 }],
+    wario: { col: 88 },
     flagCol: 96,
     playerStart: { col: 2, row: 14 }
   },
 
   // 11 — moonlit night run: short islands joined by brick bridges, fire bars over the pits.
   {
-    name: '2-1 Moonlit Run',
+    name: '11 Moonlit Run',
     purpleGoombas: true,
     piranhas: [{ col: 16, fromPipe: true }, { col: 65, fromPipe: true }],
     night: true,
@@ -487,10 +491,11 @@ export const LEVELS: LevelData[] = [
     goombas: [6, 14, 25, 33, 45, 54, 75, 88],
     koopas: [18, 38, 55, 76],
     fireFlowers: [{ col: 4, row: 14 }],
+    // Short, slow bars: a full-height jump over these pits should usually get through.
     fireBars: [
-      { col: 29, row: 8, length: 4, speed: 80 },
-      { col: 49, row: 8, length: 4, speed: -80 },
-      { col: 69, row: 8, length: 4, speed: 80 }
+      { col: 29, row: 8, length: 3, speed: 60 },
+      { col: 49, row: 8, length: 3, speed: -60 },
+      { col: 69, row: 8, length: 3, speed: 60 }
     ],
     flagCol: 97,
     playerStart: { col: 2, row: 14 }
@@ -498,7 +503,7 @@ export const LEVELS: LevelData[] = [
 
   // 12 — goomba gauntlet over a broken causeway.
   {
-    name: '2-2 Goomba Gauntlet',
+    name: '12 Goomba Gauntlet',
     night: true,
     purpleGoombas: true,
     piranhas: [{ col: 58, fromPipe: true }],
@@ -535,7 +540,7 @@ export const LEVELS: LevelData[] = [
 
   // 13 — koopa caverns: shells everywhere, low brick ceilings.
   {
-    name: '2-3 Koopa Caverns',
+    name: '13 Koopa Caverns',
     night: true,
     purpleGoombas: true,
     piranhas: [{ col: 28, fromPipe: true }, { col: 58, fromPipe: true }],
@@ -569,7 +574,7 @@ export const LEVELS: LevelData[] = [
 
   // 14 — sky fortress: floating platforms over a deep pit gauntlet.
   {
-    name: '2-4 Sky Fortress',
+    name: '14 Sky Fortress',
     night: true,
     purpleGoombas: true,
     piranhas: [{ col: 70, fromPipe: true }],
@@ -610,9 +615,9 @@ export const LEVELS: LevelData[] = [
     playerStart: { col: 2, row: 14 }
   },
 
-  // 15 — Wario's Castle: the final showdown.
+  // 15 — castle gates: the way into Bowser's castle. No boss.
   {
-    name: "2-5 Wario's Castle",
+    name: '15 Castle Gates',
     night: true,
     purpleGoombas: true,
     groundSpans: [
@@ -627,7 +632,7 @@ export const LEVELS: LevelData[] = [
       { col: 14, row: 10 }, { col: 15, row: 10 },
       { col: 44, row: 9 }, { col: 45, row: 9 }, { col: 46, row: 9 },
       { col: 68, row: 10 }, { col: 69, row: 10 },
-      // raised ledges in the boss arena
+      // raised ledges before the flag
       { col: 82, row: 11 }, { col: 83, row: 11 },
       { col: 92, row: 11 }, { col: 93, row: 11 }
     ],
@@ -644,14 +649,201 @@ export const LEVELS: LevelData[] = [
     goombas: [10, 26, 42, 50, 62, 70],
     koopas: [16, 48, 66],
     fireFlowers: [{ col: 5, row: 14 }, { col: 60, row: 14 }],
-    wario: { col: 90, hp: 22 },
     flagCol: 98,
     playerStart: { col: 2, row: 14 }
   },
 
-  // 16 — Bowser's Keep: the finale. Defeat Bowser to free Princess Peach from her cage and win.
+  // 16 — castle ramparts: pits along the outer wall, two of them under a short fire bar.
   {
-    name: "2-6 Bowser's Keep",
+    name: '16 Castle Ramparts',
+    night: true,
+    purpleGoombas: true,
+    piranhas: [{ col: 37, fromPipe: true }, { col: 90, fromPipe: true }],
+    groundSpans: [
+      { start: 0, end: 17 },
+      { start: 21, end: 31 },
+      { start: 36, end: 48 },
+      { start: 52, end: 63 },
+      { start: 68, end: 78 },
+      { start: 82, end: W }
+    ],
+    // Pipes and ledges sit where a full jump off them still lands on ground, not in a pit.
+    pipes: [{ col: 37, height: 2 }, { col: 90, height: 2 }],
+    bricks: [
+      { col: 4, row: 11 }, { col: 5, row: 11 }, { col: 6, row: 11 },
+      { col: 84, row: 11 }, { col: 85, row: 11 }, { col: 86, row: 11 }
+    ],
+    qBlocks: [
+      { col: 5, row: 8, contents: 'mushroom' },
+      { col: 85, row: 8, contents: 'coin' }
+    ],
+    coins: [
+      { col: 12, row: 13 }, { col: 16, row: 13 }, { col: 23, row: 13 }, { col: 29, row: 13 },
+      { col: 40, row: 13 }, { col: 44, row: 13 }, { col: 47, row: 13 }, { col: 54, row: 13 },
+      { col: 62, row: 13 }, { col: 70, row: 13 }, { col: 74, row: 13 }, { col: 77, row: 13 },
+      { col: 88, row: 13 }, { col: 94, row: 13 },
+      // On the brick ledges.
+      { col: 4, row: 10 }, { col: 6, row: 10 }, { col: 84, row: 10 }, { col: 86, row: 10 },
+      // Over the two wide pits.
+      { col: 33, row: 11 }, { col: 34, row: 11 }, { col: 65, row: 11 }, { col: 66, row: 11 }
+    ],
+    // The run-ups to both fire bar pits (cols 39-48 and 68-78) are kept clear of enemies.
+    goombas: [10, 14, 26, 57, 87, 94],
+    koopas: [24, 60],
+    fireFlowers: [{ col: 9, row: 14 }],
+    fireBars: [
+      { col: 50, row: 8, length: 3, speed: 60 },
+      { col: 80, row: 8, length: 3, speed: -60 }
+    ],
+    flagCol: 96,
+    playerStart: { col: 2, row: 14 }
+  },
+
+  // 17 — hall of flames: solid castle floor, fire bars to hop over and one to stay under.
+  {
+    name: '17 Hall of Flames',
+    castle: true,
+    night: true,
+    purpleGoombas: true,
+    piranhas: [{ col: 46, fromPipe: true }, { col: 72, fromPipe: true }],
+    groundSpans: [{ start: 0, end: W }],
+    pipes: [{ col: 20, height: 2 }, { col: 46, height: 3 }, { col: 72, height: 3 }],
+    // Ledges are placed so a jump off one comes down well short of the next fire bar.
+    bricks: [
+      { col: 23, row: 11 }, { col: 24, row: 11 }, { col: 25, row: 11 },
+      { col: 49, row: 11 }, { col: 50, row: 11 }, { col: 51, row: 11 }, { col: 52, row: 11 },
+      { col: 75, row: 10 }, { col: 76, row: 10 }, { col: 77, row: 10 }
+    ],
+    qBlocks: [
+      { col: 24, row: 8, contents: 'mushroom' },
+      { col: 51, row: 8, contents: 'coin' },
+      { col: 76, row: 7, contents: 'coin' }
+    ],
+    coins: [
+      { col: 6, row: 13 }, { col: 10, row: 13 }, { col: 17, row: 13 }, { col: 23, row: 13 },
+      { col: 30, row: 13 }, { col: 36, row: 13 }, { col: 41, row: 13 }, { col: 44, row: 13 },
+      { col: 51, row: 13 }, { col: 59, row: 13 }, { col: 62, row: 13 }, { col: 67, row: 13 },
+      { col: 70, row: 13 }, { col: 78, row: 13 }, { col: 86, row: 13 }, { col: 93, row: 13 },
+      // On the brick ledges.
+      { col: 23, row: 10 }, { col: 25, row: 10 }, { col: 49, row: 10 }, { col: 52, row: 10 },
+      { col: 75, row: 9 }, { col: 77, row: 9 }
+    ],
+    goombas: [8, 28, 34, 42, 54, 60, 68, 80, 88],
+    koopas: [18, 50, 76, 94],
+    fireFlowers: [{ col: 5, row: 14 }, { col: 50, row: 14 }],
+    fireBars: [
+      // Pivots on the floor: jump them early.
+      { col: 14, row: 14, length: 3, speed: 60 },
+      { col: 38, row: 14, length: 3, speed: -60 },
+      { col: 64, row: 14, length: 3, speed: 60 },
+      // Overhead: fine to walk under, risky to jump under.
+      { col: 90, row: 10, length: 3, speed: -60 }
+    ],
+    flagCol: 96,
+    playerStart: { col: 2, row: 14 }
+  },
+
+  // 18 — broken bridge: wide pits between islands; coins mark the jump arcs.
+  {
+    name: '18 Broken Bridge',
+    night: true,
+    purpleGoombas: true,
+    piranhas: [{ col: 88, fromPipe: true }],
+    groundSpans: [
+      { start: 0, end: 10 },
+      { start: 15, end: 21 },
+      { start: 26, end: 36 },
+      { start: 42, end: 47 },
+      { start: 52, end: 64 },
+      { start: 70, end: 75 },
+      { start: 80, end: W }
+    ],
+    // No pipes or ledges before the pits: a full jump off one would land in the next pit.
+    pipes: [{ col: 88, height: 2 }],
+    bricks: [
+      { col: 84, row: 11 }, { col: 85, row: 11 }, { col: 86, row: 11 }
+    ],
+    qBlocks: [
+      { col: 5, row: 9, contents: 'mushroom' },
+      { col: 85, row: 8, contents: 'coin' }
+    ],
+    coins: [
+      { col: 8, row: 13 }, { col: 17, row: 13 }, { col: 20, row: 13 }, { col: 30, row: 13 },
+      { col: 35, row: 13 }, { col: 44, row: 13 }, { col: 46, row: 13 }, { col: 54, row: 13 },
+      { col: 63, row: 13 }, { col: 72, row: 13 }, { col: 74, row: 13 }, { col: 83, row: 13 },
+      { col: 90, row: 13 }, { col: 94, row: 13 },
+      // Arcs over the pits.
+      { col: 12, row: 11 }, { col: 13, row: 11 }, { col: 23, row: 11 }, { col: 24, row: 11 },
+      { col: 38, row: 10 }, { col: 39, row: 10 }, { col: 40, row: 10 },
+      { col: 49, row: 11 }, { col: 50, row: 11 },
+      { col: 66, row: 10 }, { col: 67, row: 10 }, { col: 68, row: 10 },
+      { col: 77, row: 11 }, { col: 78, row: 11 }
+    ],
+    // The two small islands after the widest pits (42-47 and 70-75) have no enemies.
+    goombas: [18, 33, 55, 62, 86, 94],
+    koopas: [8, 35, 61, 92],
+    fireFlowers: [{ col: 3, row: 14 }],
+    // Both bars hang over solid ground, clear of where the pit jumps start and land.
+    fireBars: [
+      { col: 32, row: 10, length: 3, speed: -60 },
+      { col: 58, row: 10, length: 3, speed: 60 }
+    ],
+    flagCol: 96,
+    playerStart: { col: 2, row: 14 }
+  },
+
+  // 19 — throne road: the last corridor. Piranha pipes, a brick pyramid, fire bars and a crowd.
+  {
+    name: '19 Throne Road',
+    castle: true,
+    night: true,
+    purpleGoombas: true,
+    piranhas: [{ col: 16, fromPipe: true }, { col: 38, fromPipe: true }, { col: 82, fromPipe: true }],
+    groundSpans: [{ start: 0, end: W }],
+    pipes: [
+      { col: 16, height: 3 }, { col: 38, height: 4 }, { col: 62, height: 3 }, { col: 82, height: 4 }
+    ],
+    bricks: [
+      { col: 8, row: 11 }, { col: 9, row: 11 }, { col: 10, row: 11 },
+      // One-block steps in front of the two tall pipes.
+      { col: 37, row: 14 }, { col: 81, row: 14 },
+      // Pyramid.
+      { col: 48, row: 14 },
+      { col: 49, row: 14 }, { col: 49, row: 13 },
+      { col: 50, row: 14 }, { col: 50, row: 13 }, { col: 50, row: 12 },
+      { col: 51, row: 14 }, { col: 51, row: 13 },
+      { col: 52, row: 14 },
+      { col: 57, row: 11 }, { col: 58, row: 11 }, { col: 59, row: 11 }
+    ],
+    qBlocks: [
+      { col: 9, row: 8, contents: 'mushroom' },
+      { col: 58, row: 8, contents: 'mushroom' }
+    ],
+    coins: [
+      { col: 4, row: 13 }, { col: 13, row: 13 }, { col: 21, row: 13 }, { col: 27, row: 13 },
+      { col: 33, row: 13 }, { col: 41, row: 13 }, { col: 46, row: 13 }, { col: 54, row: 13 },
+      { col: 60, row: 13 }, { col: 65, row: 13 }, { col: 69, row: 13 }, { col: 72, row: 13 },
+      { col: 78, row: 13 }, { col: 86, row: 13 }, { col: 94, row: 13 },
+      // Pyramid peak and brick ledges.
+      { col: 50, row: 11 },
+      { col: 8, row: 10 }, { col: 10, row: 10 }, { col: 57, row: 10 }, { col: 59, row: 10 }
+    ],
+    goombas: [12, 20, 26, 45, 56, 60, 70, 88],
+    koopas: [10, 42, 66, 92],
+    // The second flower is for the fight with Bowser on the next level.
+    fireFlowers: [{ col: 5, row: 14 }, { col: 90, row: 14 }],
+    // Floor pivots, each out of reach of a jump off the pipe or ledge before it.
+    fireBars: [
+      { col: 30, row: 14, length: 3, speed: 60 },
+      { col: 75, row: 14, length: 3, speed: -60 }
+    ],
+    flagCol: 96,
+    playerStart: { col: 2, row: 14 }
+  },
+
+  // 20 — Bowser's Keep: the finale. Defeat Bowser to free Princess Peach from her cage and win.
+  {
+    name: "20 Bowser's Keep",
     castle: true,
     night: true,
     purpleGoombas: true,

@@ -4,7 +4,7 @@ import { ThrowingKnife } from './ThrowingKnife';
 import { Bomb } from './Bomb';
 
 /**
- * Wario boss (levels 1 test arena + 15 finale).
+ * Wario boss (level 10).
  *
  * Abilities:
  *   - Throw attack that alternates between a throwing knife (flat trajectory at

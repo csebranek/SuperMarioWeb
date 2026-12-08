@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { TILE, WORLD_WIDTH, WORLD_HEIGHT, ARMOR, BOSS, FIRE } from '../constants';
+import { TILE, WORLD_WIDTH, WORLD_HEIGHT, ARMOR, BOSS, FIRE, GIANT_GOOMBA } from '../constants';
 import { buildTextures } from '../textures';
 import { LEVELS, LevelData } from '../levels';
 import { tileCenter } from '../utils';
@@ -15,6 +15,7 @@ import { Fireball } from '../objects/Fireball';
 import { BigFireball } from '../objects/BigFireball';
 import { Bowser } from '../objects/Bowser';
 import { Wario } from '../objects/Wario';
+import { GiantGoomba } from '../objects/GiantGoomba';
 import { ThrowingKnife } from '../objects/ThrowingKnife';
 import { Bomb } from '../objects/Bomb';
 import { FireBar } from '../objects/FireBar';
@@ -80,7 +81,8 @@ export class PlayScene extends Phaser.Scene {
   private flag?: Flag;
   private bowser?: Bowser;
   private wario?: Wario;
-  /** Finale cage and the princess inside it (2-6 only). */
+  private giantGoomba?: GiantGoomba;
+  /** Finale cage and the princess inside it (level 20 only). */
   private cage?: Phaser.GameObjects.Image;
   private princess?: Phaser.GameObjects.Image;
   /** Set once Wario is on screen, so the battle track starts only then. */
@@ -119,6 +121,7 @@ export class PlayScene extends Phaser.Scene {
     this.levelCleared = false;
     this.bowser = undefined;
     this.wario = undefined;
+    this.giantGoomba = undefined;
     this.cage = undefined;
     this.princess = undefined;
     this.battleStarted = false;
@@ -189,12 +192,15 @@ export class PlayScene extends Phaser.Scene {
         .setDepth(90);
     }
 
-    // Announce Bowser on any level that has him (index 9 and the 2-1 night run).
+    // Announce the boss on any level that has one.
     if (this.level.bowser) {
       this.showToast('BOWSER APPROACHES!', 3200);
     }
     if (this.level.wario) {
       this.showToast('WARIO IS HERE!  Use fireballs to beat him', 3600);
+    }
+    if (this.level.giantGoomba) {
+      this.showToast('GIANT GOOMBA AHEAD!  Stomp it or throw its shells back', 3600);
     }
   }
 
@@ -376,6 +382,10 @@ export class PlayScene extends Phaser.Scene {
         this.level.wario.hp
       );
     }
+    if (this.level.giantGoomba) {
+      const x = this.level.giantGoomba.col * TILE + TILE / 2;
+      this.giantGoomba = new GiantGoomba(this, x, 15 * TILE, this.koopas, this.level.giantGoomba.hp);
+    }
     if (this.level.princess) {
       // Finale: Peach waits in a cage on the ground until Bowser is defeated.
       const cx = this.level.princess.col * TILE + TILE / 2;
@@ -508,6 +518,7 @@ export class PlayScene extends Phaser.Scene {
     this.physics.add.collider(this.warioProjectiles, this.solids);
     if (this.bowser) this.physics.add.collider(this.bowser, this.solids);
     if (this.wario) this.physics.add.collider(this.wario, this.solids);
+    if (this.giantGoomba) this.physics.add.collider(this.giantGoomba, this.solids);
 
     this.physics.add.collider(this.goombas, this.koopas, (g, k) => {
       const koopa = k as Koopa;
@@ -648,6 +659,46 @@ export class PlayScene extends Phaser.Scene {
             this.pushHud();
           }
         } else {
+          this.damagePlayer();
+        }
+      });
+    }
+
+    // Giant Goomba: fireballs, stomps and returned shells each count as one hit.
+    if (this.giantGoomba) {
+      // Boss (sprite) first, group second, as with Bowser above.
+      this.physics.add.overlap(
+        this.giantGoomba,
+        this.fireballs,
+        (_bossObj, fbObj) => {
+          (fbObj as Fireball).destroy();
+          this.hitGiantGoomba();
+        },
+        (_bossObj, fbObj) => (fbObj as Fireball).active && !!this.giantGoomba && this.giantGoomba.alive
+      );
+      // Any sliding shell that touches the boss hurts it. Shells it spits start
+      // clear of its body and move away, so only ones sent back can touch it.
+      this.physics.add.overlap(
+        this.giantGoomba,
+        this.koopas,
+        (_bossObj, kObj) => {
+          (kObj as Koopa).destroy();
+          this.hitGiantGoomba();
+        },
+        (_bossObj, kObj) => {
+          const k = kObj as Koopa;
+          return k.active && k.state === 'sliding' && !!this.giantGoomba && this.giantGoomba.alive;
+        }
+      );
+      this.physics.add.overlap(this.player, this.giantGoomba, (_p, gObj) => {
+        const g = gObj as GiantGoomba;
+        if (!g.alive || !this.player.alive) return;
+        const pBody = this.player.body as Phaser.Physics.Arcade.Body;
+        if (pBody.velocity.y > 0 && this.player.y < g.y - 16) {
+          this.player.bounce();
+          g.contactSafeUntil = this.time.now + GIANT_GOOMBA.stompGraceMs;
+          this.hitGiantGoomba();
+        } else if (this.time.now >= g.contactSafeUntil) {
           this.damagePlayer();
         }
       });
@@ -918,8 +969,23 @@ export class PlayScene extends Phaser.Scene {
     });
   }
 
+  /** One hit on the Giant Goomba, from a fireball, a stomp or a returned shell. */
+  private hitGiantGoomba(): void {
+    if (!this.giantGoomba) return;
+    if (this.giantGoomba.hit()) {
+      this.addScore(GIANT_GOOMBA.points);
+      this.showToast('GIANT GOOMBA DEFEATED!  Run to the flag', 3200);
+    } else {
+      this.addScore(100);
+    }
+  }
+
   private bossAlive(): boolean {
-    return (!!this.bowser && this.bowser.alive) || (!!this.wario && this.wario.alive);
+    return (
+      (!!this.bowser && this.bowser.alive) ||
+      (!!this.wario && this.wario.alive) ||
+      (!!this.giantGoomba && this.giantGoomba.alive)
+    );
   }
 
   private pushHud(): void {
@@ -934,6 +1000,8 @@ export class PlayScene extends Phaser.Scene {
         ? this.bowser.hp
         : this.wario?.alive
         ? this.wario.hp
+        : this.giantGoomba?.alive
+        ? this.giantGoomba.hp
         : undefined
     });
   }
@@ -1288,6 +1356,9 @@ export class PlayScene extends Phaser.Scene {
     }
     if (this.wario && this.wario.alive) {
       this.wario.tick(time, this.player.x, this.player.y);
+    }
+    if (this.giantGoomba && this.giantGoomba.alive) {
+      this.giantGoomba.tick(time, this.player.x);
     }
     // The battle track starts the first time Wario is visible on screen.
     if (
